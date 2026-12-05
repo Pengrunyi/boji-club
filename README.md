@@ -2,9 +2,9 @@
 
 横屏 HTML5 动作游戏的第一版预览。Phaser 3 + TypeScript + Vite，画面逻辑分辨率 16:9，随屏幕缩放。手机竖屏时会提示「请横屏持机」。桌面可用键盘和鼠标。
 
-公开可玩地址：[https://pengrunyi.github.io/boji-club/](https://pengrunyi.github.io/boji-club/)
+代码仓库：[https://github.com/Pengrunyi/boji-club](https://github.com/Pengrunyi/boji-club)
 
-页面由 GitHub Actions 构建 `main` 并部署到 GitHub Pages（workflow 源，不是分支直出）。站点根路径是 `/boji-club/`。
+GitHub Actions 工作流 `.github/workflows/pages.yml` 在 `main` 上测试并构建，再用 Actions 部署到 GitHub Pages（不是从分支直接发布）。站点根路径是 `/boji-club/`，启用 Pages 之后的地址是 [https://pengrunyi.github.io/boji-club/](https://pengrunyi.github.io/boji-club/)。仓库设置里需要把 Pages 来源选成 GitHub Actions，当前令牌无法代为打开这个开关。
 
 ## 运行
 
