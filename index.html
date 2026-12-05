@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#140e0c" />
+    <title>搏击俱乐部</title>
+    <link rel="icon" href="/assets/portrait.png" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #100c0a;
+        overflow: hidden;
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        font-family: "WenQuanYi Micro Hei", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC",
+          "Microsoft YaHei", "Droid Sans Fallback", sans-serif;
+      }
+      #game {
+        position: fixed;
+        inset: 0;
+      }
+      canvas {
+        touch-action: none;
+      }
+      #rotate {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: #140e0c;
+        color: #f4efe4;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        text-align: center;
+        padding: 24px;
+      }
+      #rotate strong {
+        font-size: 40px;
+        letter-spacing: 0.12em;
+        color: #e0c48a;
+      }
+      #rotate p {
+        margin: 0;
+        font-size: 18px;
+        color: #c8b8a2;
+      }
+      .phone {
+        width: 72px;
+        height: 120px;
+        border: 4px solid #e0c48a;
+        border-radius: 12px;
+        position: relative;
+        animation: turn 1.6s ease-in-out infinite;
+      }
+      .phone::after {
+        content: "";
+        position: absolute;
+        width: 18px;
+        height: 4px;
+        background: #e0c48a;
+        left: 23px;
+        bottom: 8px;
+        border-radius: 2px;
+      }
+      @keyframes turn {
+        0%,
+        20% {
+          transform: rotate(0deg);
+        }
+        55%,
+        100% {
+          transform: rotate(90deg);
+        }
+      }
+      @media (orientation: portrait) {
+        #rotate {
+          display: flex;
+        }
+      }
+      body.is-portrait #rotate {
+        display: flex;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+    <div id="rotate" role="status">
+      <div class="phone" aria-hidden="true"></div>
+      <strong>请横屏持机</strong>
+      <p>搏击俱乐部需要横屏游玩</p>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

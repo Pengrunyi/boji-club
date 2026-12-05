@@ -1,3 +1,57 @@
-# New repo
+# 搏击俱乐部
 
-This repo was created by a Cursor cloud agent.
+横屏 HTML5 动作游戏的第一版预览。Phaser 3 + TypeScript + Vite，画面逻辑分辨率 16:9，随屏幕缩放。手机竖屏时会提示「请横屏持机」。桌面可用键盘和鼠标。
+
+## 运行
+
+```bash
+npm install
+npm run dev
+```
+
+开发服务器默认在 [http://127.0.0.1:47321](http://127.0.0.1:47321)。
+
+```bash
+npm test
+npm run build
+npm run preview
+```
+
+`npm run build` 会先做类型检查，再打包到 `dist/`。
+
+## 怎么打
+
+开始界面选 **拳击场** 或 **怪兽森林**（键盘 `1` / `2` 也可以）。
+
+| 动作 | 按键 | 按住 |
+| --- | --- | --- |
+| 移动 | 摇杆 / WASD / 方向键 | 走路，松开变站立 |
+| 直拳 | `J` 或右下角大按钮 | 按住连打，出手快、距离短 |
+| 勾拳 | `K` | 单次，范围更宽，会打出硬直 |
+| 上勾拳 | `I` | 消耗气槽，击中更重 |
+| 格挡 | `Shift` | 按住，正面攻击不掉血 |
+| 闪避 | `Space` | 短冲并附带无敌，两段充能 |
+| 暂停 | `Esc` 或「暂停」 | |
+
+右上角「声 / 静」会记住静音偏好（`localStorage` 键 `boji-club-sound`）。
+
+## 这一版有什么
+
+- **拳击场**：铁拳阿强，打倒后出现更硬的铁卫。
+- **怪兽森林**：夜爪、毒棘，最后是独目。
+- 胜负之后可以再战，或回到选图。
+- 连击、伤害数字、击倒和胜利姿势都会进结算。
+
+敌人没有分帧动画，只用待机浮动、前冲、击退、闪白和淡出。
+
+## 画面
+
+角色和两张场地的像素图由 `scripts/build_art.py` 生成，已经放在 `public/assets/`。如果手里有原始拳手分镜表和敌人立绘，放到下面再重新生成，脚本会按格子切开，并把纯黑底抠成透明：
+
+```bash
+# raw/boxer-spritesheet.png
+# raw/enemies.png
+npm run art
+```
+
+拳手表需要从左到右、从上到下是：idle、walk、jab、hook、upper、dodge、block、hurt、down、win。敌人从左到右是：拳手、兜帽、铁卫、毒棘、触手。
