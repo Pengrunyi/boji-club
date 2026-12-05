@@ -59,8 +59,8 @@ export class Player {
     this.hp = balance.player.maxHp;
     this.energy = balance.player.maxEnergy;
     this.dodgeCharges = balance.dodge.charges;
-    this.shadow = scene.add.image(x, y, "shadow").setOrigin(0.5, 0.5).setDepth(2);
-    this.sprite = scene.add.sprite(x, y, "boxer", "idle_0").setOrigin(0.5, 1);
+    this.shadow = scene.add.image(x, y, "shadow").setOrigin(0.5, 0.5).setDepth(2).setScale(1.8);
+    this.sprite = scene.add.sprite(x, y, "boxer", "idle_0").setOrigin(0.5, 1).setScale(balance.player.scale);
     this.sprite.play("idle");
     this.syncSprite();
   }

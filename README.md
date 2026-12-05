@@ -42,16 +42,12 @@ npm run preview
 - 胜负之后可以再战，或回到选图。
 - 连击、伤害数字、击倒和胜利姿势都会进结算。
 
-敌人没有分帧动画，只用待机浮动、前冲、击退、闪白和淡出。
-
 ## 画面
 
-角色和两张场地的像素图由 `scripts/build_art.py` 生成，已经放在 `public/assets/`。如果手里有原始拳手分镜表和敌人立绘，放到下面再重新生成，脚本会按格子切开，并把纯黑底抠成透明：
+拳手的每一帧和五个敌人立绘来自原始像素图，只去掉了纯黑底，没有重画。`public/assets/` 里是切好的图。要重新切片，把原图放在 `raw/boxer-spritesheet.png` 和 `raw/enemies.png`，然后：
 
 ```bash
-# raw/boxer-spritesheet.png
-# raw/enemies.png
 npm run art
 ```
 
-拳手表需要从左到右、从上到下是：idle、walk、jab、hook、upper、dodge、block、hurt、down、win。敌人从左到右是：拳手、兜帽、铁卫、毒棘、触手。
+拳手表从左到右、从上到下是 idle、walk、jab、hook、upper、dodge、block、hurt、down、win。左边的文字标签不会进游戏。敌人从左到右是铁拳阿强、夜爪、铁卫、毒棘、独目。敌人没有分帧，只有浮动、前冲、击退、闪白和淡出。

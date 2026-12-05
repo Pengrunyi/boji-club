@@ -121,7 +121,7 @@ describe("combo, dodge, and hitboxes", () => {
     expect(canAfford("uppercut", balance.swings.uppercut.energy)).toBe(true);
     expect(canAfford("uppercut", balance.swings.uppercut.energy - 1)).toBe(false);
     expect(balance.anims.idle.frames).toBe(6);
-    expect(balance.anims.walk.frames).toBe(8);
+    expect(balance.anims.walk.frames).toBe(9);
     expect(balance.anims.down.frames).toBe(7);
     expect(balance.maps.ring.waves).toEqual(["boxer", "knight"]);
     expect(balance.maps.forest.waves).toEqual(["hood", "spike", "tentacle"]);

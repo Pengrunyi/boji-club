@@ -39,8 +39,8 @@ export class Enemy {
     this.hp = this.def.hp;
     this.x = x;
     this.y = y;
-    this.shadow = scene.add.image(x, y, "shadow").setOrigin(0.5, 0.5);
-    this.sprite = scene.add.sprite(x, y, `enemy-${kind}`).setOrigin(0.5, 1);
+    this.shadow = scene.add.image(x, y, "shadow").setOrigin(0.5, 0.5).setScale(this.def.scale * 1.6);
+    this.sprite = scene.add.sprite(x, y, `enemy-${kind}`).setOrigin(0.5, 1).setScale(this.def.scale);
     this.label = scene.add
       .text(x, y - this.sprite.displayHeight - 8, this.def.name, {
         fontFamily: FONT,

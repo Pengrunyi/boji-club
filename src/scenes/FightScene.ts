@@ -153,7 +153,7 @@ export class FightScene extends Phaser.Scene {
     this.resolveEnemyHits();
     const focusEnemy = this.living();
     const fx = focusEnemy ? this.player.x * 0.55 + focusEnemy.x * 0.45 : this.player.x;
-    const fy = (focusEnemy ? (this.player.y + focusEnemy.y) / 2 : this.player.y) - 150;
+    const fy = (focusEnemy ? (this.player.y + focusEnemy.y) / 2 : this.player.y) - 300;
     this.focus.setPosition(fx, fy);
     tickAmbience(this.ambience, time, dt, balance.maps[this.mapId].worldW);
     if (this.debug) {

@@ -572,7 +572,8 @@ def punch_black(src: Image.Image) -> Image.Image:
         r, g, b, a = pix[x, y]
         if a == 0:
             return True
-        return max(r, g, b) <= 14 and (max(r, g, b) - min(r, g, b)) <= 10
+        # Pure black matte only. Dark outlines on the fighters sit above this.
+        return max(r, g, b) <= 8 and (max(r, g, b) - min(r, g, b)) <= 6
 
     bg = bytearray(w * h)
     q: deque[tuple[int, int]] = deque()
@@ -633,31 +634,38 @@ def components_1d(mask: list[int], gap: int) -> list[tuple[int, int]]:
     return spans
 
 
+def foot_anchor(frame: Image.Image) -> tuple[int, int]:
+    """Horizontal center of the shoes, and the lowest opaque row."""
+    pix = frame.load()
+    width, height = frame.size
+    for y in range(height - 1, -1, -1):
+        band: list[int] = []
+        for yy in range(max(0, y - 3), y + 1):
+            band.extend(x for x in range(width) if pix[x, yy][3] > 40)
+        if band:
+            band.sort()
+            return band[len(band) // 2], y
+    return width // 2, height - 1
+
+
 def slice_boxer(path: Path) -> bool:
     im = punch_black(Image.open(path))
     w, h = im.size
     pix = im.load()
-    row_mask = []
-    for y in range(h):
-        row_mask.append(1 if any(pix[x, y][3] > 20 for x in range(w)) else 0)
-    rows = [(a, b) for a, b in components_1d(row_mask, 3) if b - a > 20]
+    row_mask = [1 if any(pix[x, y][3] > 24 for x in range(w)) else 0 for y in range(h)]
+    rows = [(a, b) for a, b in components_1d(row_mask, 4) if b - a > 20]
     if len(rows) != 10:
-        print(f"boxer sheet rows={len(rows)}, expected 10; using drawn fighter")
+        print(f"boxer sheet rows={len(rows)}, expected 10")
         return False
     frames_json: dict[str, object] = {}
-    rendered: list[Image.Image] = []
-    max_w = 0
-    max_h = 0
-    packed: list[list[Image.Image]] = []
-    for y0, y1 in rows:
-        col_mask = []
-        for x in range(w):
-            col_mask.append(1 if any(pix[x, y][3] > 20 for y in range(y0, y1)) else 0)
-        spans = [(a, b) for a, b in components_1d(col_mask, 4) if b - a > 8]
-        # drop the text label column on the left
-        if spans and spans[0][1] - spans[0][0] < 90:
+    packed: list[tuple[str, list[Image.Image]]] = []
+    for (y0, y1), name in zip(rows, ROW_NAMES):
+        col_mask = [1 if any(pix[x, y][3] > 24 for y in range(y0, y1)) else 0 for x in range(w)]
+        spans = [(a, b) for a, b in components_1d(col_mask, 6) if b - a > 8]
+        if len(spans) >= 2 and spans[0][0] < 120 and spans[1][0] - spans[0][1] > 30:
             spans = spans[1:]
         crops: list[Image.Image] = []
+        anchors: list[tuple[int, int]] = []
         for x0, x1 in spans:
             box = im.crop((x0, y0, x1, y1))
             bbox = box.getbbox()
@@ -665,34 +673,54 @@ def slice_boxer(path: Path) -> bool:
                 continue
             frame = box.crop(bbox)
             crops.append(frame)
-            max_w = max(max_w, frame.width)
-            max_h = max(max_h, frame.height)
+            anchors.append(foot_anchor(frame))
         if not crops:
-            print("empty animation row; using drawn fighter")
+            print("empty animation row", name)
             return False
-        packed.append(crops)
-    cell_w = max_w + 4
-    cell_h = max_h + 4
-    gap = 2
-    sheet = Image.new("RGBA", (8 * (cell_w + gap), 10 * (cell_h + gap)), (0, 0, 0, 0))
-    for ry, (name, crops) in enumerate(zip(ROW_NAMES, packed)):
-        for rx, frame in enumerate(crops):
+        left_extent = max(ax for ax, _ay in anchors)
+        right_extent = max(frame.width - 1 - ax for frame, (ax, _ay) in zip(crops, anchors))
+        above = max(ay for _ax, ay in anchors)
+        half = max(left_extent, right_extent)
+        bottom_pad = 2
+        cell_w = half * 2 + 1
+        cell_h = above + 1 + bottom_pad
+        aligned: list[Image.Image] = []
+        for frame, (ax, ay) in zip(crops, anchors):
             canvas = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
-            ox = (cell_w - frame.width) // 2
-            oy = cell_h - frame.height - 1
-            canvas.paste(frame, (ox, oy), frame)
-            x = rx * (cell_w + gap)
-            y = ry * (cell_h + gap)
-            sheet.paste(canvas, (x, y))
+            canvas.paste(frame, (half - ax, above - ay), frame)
+            aligned.append(canvas)
+        packed.append((name, aligned))
+        print(f"  {name}: {len(aligned)} frames, cell {cell_w}x{cell_h}")
+    gap = 2
+    sheet_w = 0
+    sheet_h = 0
+    placements: list[tuple[str, list[tuple[Image.Image, int, int]]]] = []
+    y_cursor = 0
+    for name, frames in packed:
+        x_cursor = 0
+        row_h = frames[0].height
+        placed: list[tuple[Image.Image, int, int]] = []
+        for frame in frames:
+            placed.append((frame, x_cursor, y_cursor))
+            x_cursor += frame.width + gap
+        placements.append((name, placed))
+        sheet_w = max(sheet_w, x_cursor)
+        y_cursor += row_h + gap
+        sheet_h = y_cursor
+    sheet = Image.new("RGBA", (sheet_w, sheet_h), (0, 0, 0, 0))
+    idle_canvas: Image.Image | None = None
+    for name, placed in placements:
+        for rx, (frame, x, y) in enumerate(placed):
+            sheet.paste(frame, (x, y), frame)
             frames_json[f"{name}_{rx}"] = {
-                "frame": {"x": x, "y": y, "w": cell_w, "h": cell_h},
+                "frame": {"x": x, "y": y, "w": frame.width, "h": frame.height},
                 "rotated": False,
                 "trimmed": False,
-                "spriteSourceSize": {"x": 0, "y": 0, "w": cell_w, "h": cell_h},
-                "sourceSize": {"w": cell_w, "h": cell_h},
+                "spriteSourceSize": {"x": 0, "y": 0, "w": frame.width, "h": frame.height},
+                "sourceSize": {"w": frame.width, "h": frame.height},
             }
             if name == "idle" and rx == 0:
-                rendered.append(canvas)
+                idle_canvas = frame
     sheet.save(OUT / "boxer.png")
     (OUT / "boxer.json").write_text(
         json.dumps(
@@ -709,17 +737,20 @@ def slice_boxer(path: Path) -> bool:
         ),
         encoding="utf-8",
     )
-    if rendered:
-        crop = rendered[0].crop((0, 0, rendered[0].width, max(8, int(rendered[0].height * 0.46))))
+    if idle_canvas is not None:
+        head_h = max(8, int(idle_canvas.height * 0.5))
+        head_w = min(idle_canvas.width, head_h)
+        left = max(0, (idle_canvas.width - head_w) // 2)
+        crop = idle_canvas.crop((left, 2, left + head_w, 2 + head_h))
         side = max(crop.width, crop.height)
         square = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-        square.paste(crop, ((side - crop.width) // 2, (side - crop.height) // 2), crop)
-        portrait = square.resize((96, 96), Image.Resampling.NEAREST)
-        mask = Image.new("L", (96, 96), 0)
-        ImageDraw.Draw(mask).ellipse((2, 2, 93, 93), fill=255)
+        square.paste(crop, ((side - crop.width) // 2, 0), crop)
+        portrait = square.resize((128, 128), Image.Resampling.NEAREST)
+        mask = Image.new("L", (128, 128), 0)
+        ImageDraw.Draw(mask).ellipse((4, 4, 123, 123), fill=255)
         portrait.putalpha(mask)
         portrait.save(OUT / "portrait.png")
-    counts = {name: len(crops) for name, crops in zip(ROW_NAMES, packed)}
+    counts = {name: len(frames) for name, frames in packed}
     (OUT / "frame-counts.json").write_text(json.dumps(counts), encoding="utf-8")
     print("sliced boxer", counts)
     return True
@@ -732,7 +763,7 @@ def slice_enemies(path: Path) -> bool:
     col_mask = [1 if any(pix[x, y][3] > 20 for y in range(h)) else 0 for x in range(w)]
     spans = [(a, b) for a, b in components_1d(col_mask, 8) if b - a > 20]
     if len(spans) != 5:
-        print(f"enemy blobs={len(spans)}, expected 5; using drawn enemies")
+        print(f"enemy blobs={len(spans)}, expected 5")
         return False
     for key, (x0, x1) in zip(ENEMY_KEYS, spans):
         crop = im.crop((x0, 0, x1, h))
@@ -744,140 +775,14 @@ def slice_enemies(path: Path) -> bool:
     return True
 
 
-def paint_ring() -> Image.Image:
-    rng = random.Random(11)
-    w, h = 540, 304
-    img = Image.new("RGBA", (w, h), (42, 24, 20, 255))
-    d = ImageDraw.Draw(img)
-    d.rectangle((0, 0, w, 26), fill=(28, 16, 14, 255))
-    for x in range(30, 520, 52):
-        d.polygon([(x, 4), (x - 12, 26), (x + 12, 26)], fill=(70, 40, 22, 255))
-        d.ellipse((x - 8, 14, x + 8, 30), fill=(255, 206, 140, 255))
-        d.ellipse((x - 3, 18, x + 3, 25), fill=(255, 244, 214, 255))
-    for y in range(28, 116, 8):
-        offset = 8 if ((y // 8) % 2) else 0
-        for x in range(-16, w, 18):
-            shade = 96 + rng.randint(-12, 10)
-            d.rectangle((x + offset, y, x + offset + 16, y + 7), fill=(shade, int(shade * 0.46), int(shade * 0.34), 255))
-            d.rectangle((x + offset, y + 6, x + offset + 16, y + 7), fill=(50, 24, 20, 255))
-    d.rectangle((150, 40, 390, 82), fill=(70, 16, 22, 255))
-    d.rectangle((156, 46, 384, 76), fill=(128, 32, 40, 255))
-    d.polygon([(270, 48), (286, 64), (270, 80), (254, 64)], fill=(214, 170, 92, 255))
-    d.polygon([(270, 54), (280, 64), (270, 74), (260, 64)], fill=(128, 32, 40, 255))
-    # side posters, original geometric marks
-    d.rectangle((18, 40, 78, 104), fill=(28, 48, 78, 255))
-    d.rectangle((24, 48, 72, 96), fill=(48, 78, 120, 255))
-    d.polygon([(48, 54), (64, 72), (48, 90), (32, 72)], fill=(230, 200, 120, 255))
-    d.rectangle((430, 38, 512, 106), fill=(78, 36, 24, 255))
-    d.rectangle((436, 44, 506, 100), fill=(120, 64, 36, 255))
-    d.ellipse((454, 56, 490, 90), outline=(240, 210, 150, 255), width=2)
-    # crowd
-    for i, x in enumerate(range(6, 530, 13)):
-        skin = rng.choice([(214, 166, 136), (168, 112, 84), (232, 196, 170), (120, 78, 58)])
-        shirt = rng.choice([(36, 42, 72), (120, 36, 40), (28, 72, 58), (72, 48, 28), (170, 140, 70), (48, 48, 52)])
-        top = 96 + (i % 4) * 2
-        d.rectangle((x, top + 8, x + 11, 126), fill=shirt + (255,))
-        d.ellipse((x, top, x + 11, top + 12), fill=skin + (255,))
-        d.point((x + 3, top + 5), fill=(20, 14, 14, 255))
-        d.point((x + 7, top + 5), fill=(20, 14, 14, 255))
-    d.rectangle((0, 124, w, 168), fill=(104, 66, 36, 255))
-    for y in range(126, 168, 3):
-        tone = 120 + (y % 9)
-        d.line((0, y, w, y), fill=(tone, int(tone * 0.62), int(tone * 0.32), 255))
-    d.rectangle((28, 166, 512, 292), fill=(214, 198, 170, 255))
-    for y in range(170, 292, 5):
-        col = (200, 184, 156, 255) if (y // 5) % 2 == 0 else (224, 210, 184, 255)
-        d.line((32, y, 508, y), fill=col)
-    d.ellipse((200, 198, 340, 262), outline=(150, 36, 40, 255), width=3)
-    d.polygon([(270, 208), (286, 230), (270, 252), (254, 230)], fill=(176, 42, 46, 255))
-    d.rectangle((28, 166, 70, 196), fill=(36, 64, 122, 255))
-    d.rectangle((470, 166, 512, 196), fill=(156, 32, 38, 255))
-    d.rectangle((28, 262, 70, 292), fill=(156, 32, 38, 255))
-    d.rectangle((470, 262, 512, 292), fill=(36, 64, 122, 255))
-    for i, col in enumerate(((176, 36, 42, 255), (232, 226, 214, 255), (36, 70, 140, 255))):
-        y = 158 + i * 7
-        d.line((46, y, 494, y), fill=col, width=3)
-    for x in (40, 494):
-        d.rectangle((x, 146, x + 12, 296), fill=(52, 52, 60, 255))
-        d.rectangle((x + 3, 146, x + 9, 296), fill=(96, 98, 108, 255))
-        for yy in (158, 172, 186):
-            d.ellipse((x - 2, yy, x + 14, yy + 6), fill=(206, 170, 84, 255))
-    d.rectangle((6, 196, 26, 228), fill=(132, 28, 34, 255))
-    d.rectangle((514, 188, 534, 220), fill=(132, 28, 34, 255))
-    d.rectangle((8, 230, 20, 250), fill=(72, 78, 86, 255))
-    d.ellipse((6, 226, 22, 236), fill=(110, 116, 124, 255))
-    d.rectangle((518, 230, 532, 246), fill=(40, 70, 120, 255))
-    d.rectangle((0, 292, w, 304), fill=(36, 20, 16, 255))
-    return img.resize((2160, 1216), Image.Resampling.NEAREST)
+def paint_ring():
+    from venues import paint_ring as _paint
+    return _paint()
 
 
-def paint_forest() -> Image.Image:
-    rng = random.Random(19)
-    w, h = 540, 304
-    img = Image.new("RGBA", (w, h), (8, 8, 16, 255))
-    d = ImageDraw.Draw(img)
-    for y in range(150):
-        t = y / 150
-        col = (int(8 + 18 * t), int(8 + 8 * t), int(18 + 28 * t), 255)
-        d.line((0, y, w, y), fill=col)
-    d.ellipse((400, 18, 458, 76), fill=(236, 226, 196, 255))
-    d.ellipse((418, 14, 470, 70), fill=(12, 14, 28, 255))
-    for _ in range(40):
-        x, y = rng.randint(0, w), rng.randint(0, 120)
-        d.point((x, y), fill=(230, 230, 210, 255))
-    # far trees
-    for x in range(-20, w + 20, 28):
-        trunk_h = 70 + (x * 3) % 30
-        d.polygon([(x, 168), (x + 18, 168 - trunk_h), (x + 36, 168)], fill=(16, 14, 28, 255))
-    for x in range(10, w, 46):
-        d.rectangle((x + 16, 150, x + 22, 188), fill=(28, 22, 24, 255))
-        d.polygon([(x, 156), (x + 19, 96), (x + 38, 156)], fill=(18, 32, 28, 255))
-        d.polygon([(x + 6, 140), (x + 19, 108), (x + 32, 140)], fill=(28, 52, 40, 255))
-    # mid trunks and roots
-    for x in (40, 120, 250, 360, 470):
-        d.rectangle((x, 120, x + 16, 230), fill=(42, 30, 28, 255))
-        d.polygon([(x - 30, 150), (x + 8, 78), (x + 46, 150)], fill=(20, 48, 32, 255))
-        d.polygon([(x - 10, 130), (x + 8, 96), (x + 28, 130)], fill=(36, 78, 48, 255))
-        d.polygon([(x, 214), (x - 24, 236), (x + 4, 220)], fill=(36, 26, 22, 255))
-    # ground
-    d.rectangle((0, 188, w, h), fill=(22, 28, 20, 255))
-    d.polygon([(0, 210), (80, 188), (180, 206), (300, 184), (420, 208), (540, 190), (540, 304), (0, 304)], fill=(32, 26, 20, 255))
-    for y in range(214, 300, 4):
-        d.line((0, y, w, y), fill=(40 + (y % 5), 30, 22, 255))
-    # path
-    d.polygon([(40, 304), (120, 220), (400, 214), (520, 304)], fill=(58, 46, 34, 255))
-    for i in range(8):
-        y = 230 + i * 8
-        d.line((140 + i * 6, y, 430 - i * 4, y), fill=(72, 58, 42, 255))
-    # mushrooms and tufts
-    for x in range(16, 520, 22):
-        d.polygon([(x, 250), (x + 4, 242), (x + 8, 250)], fill=(24, 70, 36, 255))
-    for x, y, cap in (
-        (70, 236, (186, 70, 90, 255)),
-        (150, 228, (90, 210, 80, 255)),
-        (300, 224, (170, 90, 210, 255)),
-        (430, 232, (240, 180, 70, 255)),
-        (500, 240, (80, 200, 160, 255)),
-    ):
-        d.rectangle((x + 3, y, x + 6, y + 10), fill=(230, 220, 200, 255))
-        d.ellipse((x, y - 8, x + 12, y + 4), fill=cap)
-        d.point((x + 3, y - 3), fill=(255, 244, 220, 255))
-    # eyes in the dark
-    for x, y in ((88, 132), (200, 118), (330, 140), (455, 124)):
-        d.point((x, y), fill=(255, 40, 48, 255))
-        d.point((x + 4, y), fill=(255, 40, 48, 255))
-    # fog bands
-    fog = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    fd = ImageDraw.Draw(fog)
-    for y, alpha in ((150, 50), (176, 70), (250, 40)):
-        fd.rectangle((0, y, w, y + 18), fill=(120, 110, 160, alpha))
-    img = Image.alpha_composite(img, fog)
-    # foreground weeds
-    d = ImageDraw.Draw(img)
-    for x in range(0, w, 10):
-        hh = 8 + (x % 12)
-        d.line([(x, h), (x + 2, h - hh)], fill=(16, 36, 22, 255), width=2)
-    return img.resize((2160, 1216), Image.Resampling.NEAREST)
+def paint_forest():
+    from venues import paint_forest as _paint
+    return _paint()
 
 
 def paint_glow() -> Image.Image:
@@ -931,23 +836,12 @@ def contact_sheet() -> None:
 def main() -> None:
     boxer_path = find_sheet(BOXER_CANDIDATES)
     enemy_path = find_sheet(ENEMY_CANDIDATES)
-    used_boxer = False
-    used_enemy = False
-    if boxer_path:
-        print("found boxer sheet", boxer_path)
-        used_boxer = slice_boxer(boxer_path)
-    if not used_boxer:
-        rows = fighter_frames()
-        build_atlas(rows)
-        counts = {name: len(frames) for name, frames in rows}
-        (OUT / "frame-counts.json").write_text(json.dumps(counts), encoding="utf-8")
-        print("drew boxer", counts)
-    if enemy_path:
-        print("found enemy sheet", enemy_path)
-        used_enemy = slice_enemies(enemy_path)
-    if not used_enemy:
-        write_enemies_procedural()
-        print("drew enemies")
+    if not boxer_path or not enemy_path:
+        raise SystemExit("missing raw/boxer-spritesheet.png or raw/enemies.png")
+    print("found boxer sheet", boxer_path)
+    print("found enemy sheet", enemy_path)
+    if not slice_boxer(boxer_path) or not slice_enemies(enemy_path):
+        raise SystemExit("failed to slice the original sheets")
     ring = paint_ring()
     forest = paint_forest()
     ring.save(OUT / "bg-ring.png")
@@ -956,7 +850,6 @@ def main() -> None:
     paint_glow().save(OUT / "glow.png")
     paint_fog().save(OUT / "fog.png")
     paint_shadow().save(OUT / "shadow.png")
-    contact_sheet()
     print("assets written to", OUT)
 
 
