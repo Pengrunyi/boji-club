@@ -2,6 +2,10 @@
 
 横屏 HTML5 动作游戏的第一版预览。Phaser 3 + TypeScript + Vite，画面逻辑分辨率 16:9，随屏幕缩放。手机竖屏时会提示「请横屏持机」。桌面可用键盘和鼠标。
 
+公开可玩地址：[https://pengrunyi.github.io/boji-club/](https://pengrunyi.github.io/boji-club/)
+
+页面由 GitHub Actions 构建 `main` 并部署到 GitHub Pages（workflow 源，不是分支直出）。站点根路径是 `/boji-club/`。
+
 ## 运行
 
 ```bash
@@ -9,7 +13,13 @@ npm install
 npm run dev
 ```
 
-开发服务器默认在 [http://127.0.0.1:47321](http://127.0.0.1:47321)。
+本地开发服务器使用同样的 `/boji-club/` 前缀，端口写在 `vite.config.ts`（47321）。
+
+```bash
+npm test
+npm run build
+npm run preview
+```
 
 ```bash
 npm test

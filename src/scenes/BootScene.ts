@@ -20,17 +20,18 @@ export class BootScene extends Phaser.Scene {
     this.load.on("progress", (value: number) => {
       fill.width = 420 * value;
     });
-    this.load.atlas("boxer", "assets/boxer.png", "assets/boxer.json");
-    this.load.image("portrait", "assets/portrait.png");
-    this.load.image("bg-ring", "assets/bg-ring.png");
-    this.load.image("bg-forest", "assets/bg-forest.png");
-    this.load.image("thumb-ring", "assets/thumb-ring.png");
-    this.load.image("thumb-forest", "assets/thumb-forest.png");
-    this.load.image("glow", "assets/glow.png");
-    this.load.image("fog", "assets/fog.png");
-    this.load.image("shadow", "assets/shadow.png");
+    const asset = (file: string) => `${import.meta.env.BASE_URL}${file}`;
+    this.load.atlas("boxer", asset("assets/boxer.png"), asset("assets/boxer.json"));
+    this.load.image("portrait", asset("assets/portrait.png"));
+    this.load.image("bg-ring", asset("assets/bg-ring.png"));
+    this.load.image("bg-forest", asset("assets/bg-forest.png"));
+    this.load.image("thumb-ring", asset("assets/thumb-ring.png"));
+    this.load.image("thumb-forest", asset("assets/thumb-forest.png"));
+    this.load.image("glow", asset("assets/glow.png"));
+    this.load.image("fog", asset("assets/fog.png"));
+    this.load.image("shadow", asset("assets/shadow.png"));
     for (const id of ["boxer", "hood", "knight", "spike", "tentacle"]) {
-      this.load.image(`enemy-${id}`, `assets/enemy-${id}.png`);
+      this.load.image(`enemy-${id}`, asset(`assets/enemy-${id}.png`));
     }
     bar.setDepth(1);
   }
