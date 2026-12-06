@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balance, WARDEN_ADD_AT, WARDEN_ADD_ID, gustBolt } from "../src/config/balance";
+import { balance, HEAVY_HOOK_RATE, WARDEN_ADD_AT, WARDEN_ADD_ID, gustBolt } from "../src/config/balance";
 import { meleeRect } from "../src/combat/fist";
 import { advanceGust, gustRect, launchGust } from "../src/combat/gust";
 import { assignRoles, beginTell, createGate, endSwing, enterActive } from "../src/combat/offense";
@@ -60,6 +60,45 @@ describe("劲风拳 projectile", () => {
     expect(body.alive).toBe(false);
     expect(body.traveled).toBeGreaterThanOrEqual(gustBolt.range);
     expect(body.x).toBeLessThan(gustBolt.range + 5);
+  });
+});
+
+describe("snappier boxing playback", () => {
+  it("keeps glove frames inside the swing and does not retune 劲风拳's cost", () => {
+    expect(balance.anims.jab.rate).toBe(21);
+    expect(balance.anims.hook.rate).toBe(16);
+    expect(balance.anims.upper.rate).toBe(14);
+    expect(balance.anims.dodge.rate).toBe(25);
+    expect(balance.anims.block.rate).toBe(18);
+    expect(balance.anims.idle.rate).toBe(8);
+    expect(balance.anims.hurt.rate).toBe(12);
+    expect(HEAVY_HOOK_RATE).toBe(14);
+    expect(balance.dodge.duration).toBeCloseTo(0.22);
+
+    const melee: Array<[keyof typeof balance.swings, number]> = [
+      ["jab", balance.anims.jab.rate],
+      ["hook", balance.anims.hook.rate],
+      ["uppercut", balance.anims.upper.rate],
+      ["heavy", HEAVY_HOOK_RATE],
+    ];
+    for (const [id, rate] of melee) {
+      const swing = balance.swings[id];
+      expect(swing.duration).toBeGreaterThan(4 / rate);
+      expect(swing.activeEnd).toBeCloseTo(4 / rate);
+      expect(swing.activeStart).toBeCloseTo(1 / rate);
+    }
+    expect(balance.swings.jab.selfStep * balance.swings.jab.duration).toBeCloseTo(32);
+    expect(balance.swings.hook.selfStep * balance.swings.hook.duration).toBeCloseTo(64 * (6 / 14));
+    expect(balance.swings.heavy.selfStep * balance.swings.heavy.duration).toBeCloseTo(86 * 0.58);
+
+    const gust = balance.swings.gust;
+    expect(gust.energy).toBe(62);
+    expect(gust.cooldown).toBe(1.45);
+    expect(gust.damage).toBe(18);
+    const frame = 1 / balance.anims.jab.rate;
+    expect(gust.activeStart).toBeGreaterThan(2 * frame);
+    expect(gust.activeStart).toBeLessThan(3 * frame);
+    expect(gust.duration).toBeGreaterThan(gust.activeStart);
   });
 });
 
