@@ -97,6 +97,7 @@ export class Hud {
     const enRatio = Phaser.Math.Clamp(state.energy / state.maxEnergy, 0, 1);
     this.hpFill.width = 250 * hpRatio;
     this.energyFill.width = 250 * enRatio;
+    this.energyFill.setFillStyle(enRatio >= 0.995 ? 0xffe7ad : theme.energy);
     this.hpText.setText(`${Math.ceil(state.hp)} / ${state.maxHp}`);
     this.bout.setText(state.bout);
     this.round.setText(state.round);

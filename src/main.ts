@@ -6,6 +6,7 @@ import { BootScene } from "./scenes/BootScene";
 import { StartScene } from "./scenes/StartScene";
 import { FightScene } from "./scenes/FightScene";
 import { ResultScene } from "./scenes/ResultScene";
+import { EndingScene } from "./scenes/EndingScene";
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -28,7 +29,7 @@ const game = new Phaser.Game({
     pixelArt: true,
     roundPixels: true,
   },
-  scene: [BootScene, StartScene, FightScene, ResultScene],
+  scene: [BootScene, StartScene, FightScene, ResultScene, EndingScene],
 });
 
 bindOrientation();
@@ -52,4 +53,4 @@ game.events.once(Phaser.Core.Events.READY, () => {
   game.canvas.setAttribute("aria-label", "搏击俱乐部");
 });
 
-void game;
+(window as Window & { __bojiGame?: Phaser.Game }).__bojiGame = game;

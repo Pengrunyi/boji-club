@@ -25,12 +25,19 @@ export class BootScene extends Phaser.Scene {
     this.load.image("portrait", asset("assets/portrait.png"));
     this.load.image("bg-ring", asset("assets/bg-ring.png"));
     this.load.image("bg-forest", asset("assets/bg-forest.png"));
+    this.load.image("bg-gate", asset("assets/bg-gate.png"));
     this.load.image("thumb-ring", asset("assets/thumb-ring.png"));
     this.load.image("thumb-forest", asset("assets/thumb-forest.png"));
+    this.load.image("thumb-gate", asset("assets/thumb-gate.png"));
+    this.load.image("bg-wutopia", asset("assets/bg-wutopia.png"));
+    this.load.image("wutopia-word", asset("assets/wutopia-word.png"));
+    this.load.image("vfx-shock", asset("assets/vfx-shock.png"));
+    this.load.image("vfx-flash", asset("assets/vfx-flash.png"));
     this.load.image("glow", asset("assets/glow.png"));
     this.load.image("fog", asset("assets/fog.png"));
     this.load.image("shadow", asset("assets/shadow.png"));
-    for (const id of ["boxer", "hood", "knight", "spike", "tentacle"]) {
+    this.load.atlas("enemies", asset("assets/enemy-actions.png"), asset("assets/enemy-actions.json"));
+    for (const id of ["lantern", "chain", "warden"]) {
       this.load.image(`enemy-${id}`, asset(`assets/enemy-${id}.png`));
     }
     bar.setDepth(1);
@@ -48,6 +55,9 @@ export class BootScene extends Phaser.Scene {
         frameRate: anim.rate,
         repeat: anim.repeat,
       });
+    }
+    for (const key of ["enemies", "enemy-lantern", "enemy-chain", "enemy-warden", "vfx-shock", "vfx-flash", "wutopia-word"]) {
+      if (this.textures.exists(key)) this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
     }
     this.scene.start("start");
   }

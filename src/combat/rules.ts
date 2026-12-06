@@ -1,4 +1,4 @@
-import type { Facing } from "../config/balance";
+import type { BlockMode, Facing } from "../config/balance";
 
 export interface Rect {
   x: number;
@@ -20,6 +20,8 @@ export interface StrikeInput {
   guardRoll: number;
   guardMultiplier: number;
   blockMultiplier: number;
+  blockMode?: BlockMode;
+  chip?: number;
 }
 
 export interface StrikeResult {
@@ -68,6 +70,22 @@ export function resolveStrike(input: StrikeInput): StrikeResult {
     return { damage: 0, knockback: 0, stun: 0, kind: "dodge", knockDir };
   }
   const facing = isFacingAttacker(input.targetFacing, input.targetX, input.attackerX);
+  if (input.blockMode && input.targetBlocking && facing) {
+    if (input.blockMode === "pierce") {
+      return { damage: input.damage, knockback: input.knockback, stun: input.stun, kind: "hit", knockDir };
+    }
+    if (input.blockMode === "chip") {
+      const chip = input.chip ?? 0.45;
+      return {
+        damage: Math.max(1, Math.floor(input.damage * chip)),
+        knockback: input.knockback * 0.25,
+        stun: 0,
+        kind: "block",
+        knockDir,
+      };
+    }
+    return { damage: 0, knockback: input.knockback * 0.2, stun: 0, kind: "block", knockDir };
+  }
   if (input.targetBlocking && facing) {
     return {
       damage: Math.floor(input.damage * input.blockMultiplier),
