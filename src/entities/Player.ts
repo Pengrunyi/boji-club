@@ -1,5 +1,6 @@
 import Phaser from "phaser";
-import { balance, type Facing, type SwingId } from "../config/balance";
+import { balance, type Facing, type FighterProfile, type SwingId } from "../config/balance";
+import { heavyReady } from "../combat/kit";
 import { attackRect, bodyRect, spendDodge, tickDodge, type Rect } from "../combat/rules";
 
 export type PlayerState =
@@ -8,6 +9,7 @@ export type PlayerState =
   | "jab"
   | "hook"
   | "uppercut"
+  | "heavy"
   | "block"
   | "dodge"
   | "hurt"
@@ -20,6 +22,7 @@ export interface FrameInput {
   jab: boolean;
   hook: boolean;
   upper: boolean;
+  heavy: boolean;
   block: boolean;
   dodge: boolean;
 }
@@ -33,6 +36,7 @@ export interface ActiveSwing {
 export class Player {
   readonly sprite: Phaser.GameObjects.Sprite;
   readonly shadow: Phaser.GameObjects.Image;
+  readonly profile: FighterProfile;
   x: number;
   y: number;
   facing: Facing = 1;
@@ -46,19 +50,25 @@ export class Player {
   private actionT = 0;
   private swingSerial = 1;
   private readonly hitThisSwing = new Set<number>();
-  private cooldowns: Record<SwingId, number> = { jab: 0, hook: 0, uppercut: 0 };
+  private cooldowns: Record<SwingId, number> = { jab: 0, hook: 0, uppercut: 0, heavy: 0 };
   private dodgeRefill: number[] = [];
   private dashX = 1;
   private dashY = 0;
-  private buffer: "hook" | "upper" | null = null;
+  private buffer: "hook" | "upper" | "heavy" | null = null;
   private bufferT = 0;
+  private denyMessage: string | null = null;
+  private readonly maxDodge: number;
+  private readonly dodgeRefillTime: number;
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
+  constructor(scene: Phaser.Scene, x: number, y: number, profile: FighterProfile) {
+    this.profile = profile;
     this.x = x;
     this.y = y;
-    this.hp = balance.player.maxHp;
-    this.energy = balance.player.maxEnergy;
-    this.dodgeCharges = balance.dodge.charges;
+    this.hp = profile.maxHp;
+    this.energy = profile.startEnergy;
+    this.maxDodge = profile.dodgeCharges;
+    this.dodgeRefillTime = profile.dodgeRefill;
+    this.dodgeCharges = profile.dodgeCharges;
     this.shadow = scene.add.image(x, y, "shadow").setOrigin(0.5, 0.5).setDepth(2).setScale(1.8);
     this.sprite = scene.add.sprite(x, y, "boxer", "idle_0").setOrigin(0.5, 1).setScale(balance.player.scale);
     this.sprite.play("idle");
@@ -69,6 +79,26 @@ export class Player {
     return this.hp > 0 && this.state !== "knockdown" && this.state !== "victory";
   }
 
+  get maxHp(): number {
+    return this.profile.maxHp;
+  }
+
+  get maxEnergy(): number {
+    return this.profile.maxEnergy;
+  }
+
+  get swinging(): boolean {
+    return this.state === "jab" || this.state === "hook" || this.state === "uppercut" || this.state === "heavy";
+  }
+
+  get actionTime(): number {
+    return this.actionT;
+  }
+
+  get frameName(): string {
+    return this.sprite.frame.name;
+  }
+
   body(): Rect {
     return bodyRect(this.x, this.y, balance.player.bodyW, balance.player.bodyH);
   }
@@ -77,31 +107,40 @@ export class Player {
     return this.cooldowns[id];
   }
 
+  consumeDeny(): string | null {
+    const message = this.denyMessage;
+    this.denyMessage = null;
+    return message;
+  }
+
   update(dt: number, input: FrameInput, nearestX: number | null): void {
     this.iframeT = Math.max(0, this.iframeT - dt);
     (Object.keys(this.cooldowns) as SwingId[]).forEach((id) => {
       this.cooldowns[id] = Math.max(0, this.cooldowns[id] - dt);
     });
     if (this.state !== "knockdown" && this.state !== "victory") {
-      this.energy = Math.min(balance.player.maxEnergy, this.energy + balance.player.energyRegen * dt);
+      this.energy = Math.min(this.maxEnergy, this.energy + this.profile.energyRegen * dt);
     }
-    const pool = tickDodge(
-      { charges: this.dodgeCharges, refill: this.dodgeRefill },
-      dt,
-      balance.dodge.charges,
-    );
+    const pool = tickDodge({ charges: this.dodgeCharges, refill: this.dodgeRefill }, dt, this.maxDodge);
     this.dodgeCharges = pool.charges;
     this.dodgeRefill = pool.refill;
     this.x += this.vx * dt;
     this.vx += (0 - this.vx) * Math.min(1, dt * 8);
-    if (input.hook) {
+    if (input.heavy) {
+      if (!heavyReady(this.energy, this.maxEnergy)) this.denyMessage = "气不足";
+      else {
+        this.buffer = "heavy";
+        this.bufferT = 0.32;
+      }
+    } else if (input.hook) {
       this.buffer = "hook";
       this.bufferT = 0.28;
     } else if (input.upper) {
       this.buffer = "upper";
       this.bufferT = 0.28;
     }
-    const freezeBuffer = this.state === "hurt" || this.state === "knockdown" || this.state === "victory";
+    const freezeBuffer =
+      this.swinging || this.state === "hurt" || this.state === "knockdown" || this.state === "victory";
     if (!freezeBuffer) this.bufferT = Math.max(0, this.bufferT - dt);
     if (this.bufferT <= 0) this.buffer = null;
 
@@ -131,7 +170,7 @@ export class Player {
       this.syncSprite();
       return;
     }
-    if (this.state === "jab" || this.state === "hook" || this.state === "uppercut") {
+    if (this.swinging) {
       if (this.state === "jab" && this.releaseBuffered()) {
         this.syncSprite();
         return;
@@ -146,7 +185,12 @@ export class Player {
       this.syncSprite();
       return;
     }
-    if (input.upper && this.cooldowns.uppercut <= 0 && this.energy >= balance.swings.uppercut.energy) {
+    if (input.heavy && heavyReady(this.energy, this.maxEnergy) && this.cooldowns.heavy <= 0) {
+      this.startSwing("heavy");
+      this.syncSprite();
+      return;
+    }
+    if (input.upper && this.cooldowns.uppercut <= 0 && this.energy >= this.profile.upperEnergy) {
       this.startSwing("uppercut");
       this.syncSprite();
       return;
@@ -175,7 +219,6 @@ export class Player {
     this.syncSprite();
   }
 
-  /** Returns true the first time this swing connects with the enemy. */
   claimHit(enemyId: number): boolean {
     if (!this.activeSwing) return false;
     if (this.hitThisSwing.has(enemyId)) return false;
@@ -184,14 +227,24 @@ export class Player {
   }
 
   rewardHit(): void {
-    this.energy = Math.min(balance.player.maxEnergy, this.energy + balance.player.energyOnHit);
+    this.energy = Math.min(this.maxEnergy, this.energy + this.profile.energyOnHit);
   }
 
-  takeHit(
-    damage: number,
-    knockDir: Facing,
-    knockback: number,
-  ): "ignore" | "block" | "hurt" | "ko" {
+  rewardBlock(): void {
+    this.energy = Math.min(this.maxEnergy, this.energy + this.profile.energyOnBlock);
+  }
+
+  takeChip(damage: number): "chip" | "ko" {
+    if (this.state === "knockdown" || this.state === "victory") return "chip";
+    this.hp = Math.max(0, this.hp - damage);
+    if (this.hp <= 0) {
+      this.enterKnockdown();
+      return "ko";
+    }
+    return "chip";
+  }
+
+  takeHit(damage: number, knockDir: Facing, knockback: number): "ignore" | "block" | "hurt" | "ko" {
     if (this.iframeT > 0 || this.state === "knockdown" || this.state === "victory") return "ignore";
     if (this.state === "block" && this.facing === (-knockDir as Facing)) {
       return "block";
@@ -225,13 +278,16 @@ export class Player {
 
   private tryDodge(input: FrameInput): boolean {
     if (!input.dodge || this.dodgeCharges <= 0) return false;
-    if (this.state === "uppercut" || this.state === "hurt" || this.state === "knockdown" || this.state === "victory") {
+    if (
+      this.state === "uppercut" ||
+      this.state === "heavy" ||
+      this.state === "hurt" ||
+      this.state === "knockdown" ||
+      this.state === "victory"
+    ) {
       return false;
     }
-    const spent = spendDodge(
-      { charges: this.dodgeCharges, refill: this.dodgeRefill },
-      balance.dodge.refill,
-    );
+    const spent = spendDodge({ charges: this.dodgeCharges, refill: this.dodgeRefill }, this.dodgeRefillTime);
     if (!spent) return false;
     this.dodgeCharges = spent.charges;
     this.dodgeRefill = spent.refill;
@@ -277,12 +333,17 @@ export class Player {
 
   private releaseBuffered(): boolean {
     if (!this.buffer) return false;
+    if (this.buffer === "heavy" && this.cooldowns.heavy <= 0 && heavyReady(this.energy, this.maxEnergy)) {
+      this.buffer = null;
+      this.startSwing("heavy");
+      return true;
+    }
     if (this.buffer === "hook" && this.cooldowns.hook <= 0) {
       this.buffer = null;
       this.startSwing("hook");
       return true;
     }
-    if (this.buffer === "upper" && this.cooldowns.uppercut <= 0 && this.energy >= balance.swings.uppercut.energy) {
+    if (this.buffer === "upper" && this.cooldowns.uppercut <= 0 && this.energy >= this.profile.upperEnergy) {
       this.buffer = null;
       this.startSwing("uppercut");
       return true;
@@ -292,14 +353,23 @@ export class Player {
 
   private startSwing(id: SwingId): void {
     const spec = balance.swings[id];
+    if (id === "heavy") {
+      if (!heavyReady(this.energy, this.maxEnergy)) return;
+      this.energy = 0;
+    } else if (id === "uppercut") {
+      if (this.energy < this.profile.upperEnergy) return;
+      this.energy -= this.profile.upperEnergy;
+    } else {
+      this.energy -= spec.energy;
+    }
     this.state = id;
     this.actionT = 0;
     this.swingSerial += 1;
     this.hitThisSwing.clear();
     this.cooldowns[id] = spec.cooldown;
-    this.energy -= spec.energy;
     this.activeSwing = null;
-    this.sprite.play(spec.anim);
+    if (id === "heavy") this.sprite.play({ key: "hook", frameRate: 11 });
+    else this.sprite.play(spec.anim);
   }
 
   private face(input: FrameInput, nearestX: number | null): void {

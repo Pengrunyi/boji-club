@@ -1,0 +1,413 @@
+{
+  "frames": {
+    "boxer_idle": {
+      "frame": {
+        "x": 2,
+        "y": 2,
+        "w": 330,
+        "h": 204
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 330,
+        "h": 204
+      },
+      "sourceSize": {
+        "w": 330,
+        "h": 204
+      }
+    },
+    "boxer_windup": {
+      "frame": {
+        "x": 334,
+        "y": 2,
+        "w": 314,
+        "h": 204
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 314,
+        "h": 204
+      },
+      "sourceSize": {
+        "w": 314,
+        "h": 204
+      }
+    },
+    "boxer_attack": {
+      "frame": {
+        "x": 650,
+        "y": 2,
+        "w": 373,
+        "h": 204
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 373,
+        "h": 204
+      },
+      "sourceSize": {
+        "w": 373,
+        "h": 204
+      }
+    },
+    "boxer_hurt": {
+      "frame": {
+        "x": 1025,
+        "y": 2,
+        "w": 295,
+        "h": 204
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 295,
+        "h": 204
+      },
+      "sourceSize": {
+        "w": 295,
+        "h": 204
+      }
+    },
+    "hood_idle": {
+      "frame": {
+        "x": 2,
+        "y": 208,
+        "w": 330,
+        "h": 198
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 330,
+        "h": 198
+      },
+      "sourceSize": {
+        "w": 330,
+        "h": 198
+      }
+    },
+    "hood_windup": {
+      "frame": {
+        "x": 334,
+        "y": 208,
+        "w": 314,
+        "h": 198
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 314,
+        "h": 198
+      },
+      "sourceSize": {
+        "w": 314,
+        "h": 198
+      }
+    },
+    "hood_attack": {
+      "frame": {
+        "x": 650,
+        "y": 208,
+        "w": 373,
+        "h": 198
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 373,
+        "h": 198
+      },
+      "sourceSize": {
+        "w": 373,
+        "h": 198
+      }
+    },
+    "hood_hurt": {
+      "frame": {
+        "x": 1025,
+        "y": 208,
+        "w": 295,
+        "h": 198
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 295,
+        "h": 198
+      },
+      "sourceSize": {
+        "w": 295,
+        "h": 198
+      }
+    },
+    "knight_idle": {
+      "frame": {
+        "x": 2,
+        "y": 408,
+        "w": 330,
+        "h": 211
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 330,
+        "h": 211
+      },
+      "sourceSize": {
+        "w": 330,
+        "h": 211
+      }
+    },
+    "knight_windup": {
+      "frame": {
+        "x": 334,
+        "y": 408,
+        "w": 314,
+        "h": 211
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 314,
+        "h": 211
+      },
+      "sourceSize": {
+        "w": 314,
+        "h": 211
+      }
+    },
+    "knight_attack": {
+      "frame": {
+        "x": 650,
+        "y": 408,
+        "w": 373,
+        "h": 211
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 373,
+        "h": 211
+      },
+      "sourceSize": {
+        "w": 373,
+        "h": 211
+      }
+    },
+    "knight_hurt": {
+      "frame": {
+        "x": 1025,
+        "y": 408,
+        "w": 295,
+        "h": 211
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 295,
+        "h": 211
+      },
+      "sourceSize": {
+        "w": 295,
+        "h": 211
+      }
+    },
+    "spike_idle": {
+      "frame": {
+        "x": 2,
+        "y": 621,
+        "w": 330,
+        "h": 196
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 330,
+        "h": 196
+      },
+      "sourceSize": {
+        "w": 330,
+        "h": 196
+      }
+    },
+    "spike_windup": {
+      "frame": {
+        "x": 334,
+        "y": 621,
+        "w": 314,
+        "h": 196
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 314,
+        "h": 196
+      },
+      "sourceSize": {
+        "w": 314,
+        "h": 196
+      }
+    },
+    "spike_attack": {
+      "frame": {
+        "x": 650,
+        "y": 621,
+        "w": 373,
+        "h": 196
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 373,
+        "h": 196
+      },
+      "sourceSize": {
+        "w": 373,
+        "h": 196
+      }
+    },
+    "spike_hurt": {
+      "frame": {
+        "x": 1025,
+        "y": 621,
+        "w": 295,
+        "h": 196
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 295,
+        "h": 196
+      },
+      "sourceSize": {
+        "w": 295,
+        "h": 196
+      }
+    },
+    "tentacle_idle": {
+      "frame": {
+        "x": 2,
+        "y": 819,
+        "w": 330,
+        "h": 224
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 330,
+        "h": 224
+      },
+      "sourceSize": {
+        "w": 330,
+        "h": 224
+      }
+    },
+    "tentacle_windup": {
+      "frame": {
+        "x": 334,
+        "y": 819,
+        "w": 314,
+        "h": 224
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 314,
+        "h": 224
+      },
+      "sourceSize": {
+        "w": 314,
+        "h": 224
+      }
+    },
+    "tentacle_attack": {
+      "frame": {
+        "x": 650,
+        "y": 819,
+        "w": 373,
+        "h": 224
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 373,
+        "h": 224
+      },
+      "sourceSize": {
+        "w": 373,
+        "h": 224
+      }
+    },
+    "tentacle_hurt": {
+      "frame": {
+        "x": 1025,
+        "y": 819,
+        "w": 295,
+        "h": 224
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 295,
+        "h": 224
+      },
+      "sourceSize": {
+        "w": 295,
+        "h": 224
+      }
+    }
+  },
+  "meta": {
+    "app": "slice_enemy_actions",
+    "image": "enemy-actions.png",
+    "size": {
+      "w": 1322,
+      "h": 1045
+    },
+    "scale": "1"
+  }
+}

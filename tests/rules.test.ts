@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { balance } from "../src/config/balance";
-import { MOVE_ORDER, canAfford, swingAnim } from "../src/combat/skills";
+import { MOVE_ORDER, canAfford, canHeavy, swingAnim } from "../src/combat/skills";
 import {
   addComboHit,
   attackRect,
@@ -113,17 +113,22 @@ describe("combo, dodge, and hitboxes", () => {
     expect(overlap(upper, body)).toBe(false);
   });
 
-  it("covers the six designed moves", () => {
-    expect(MOVE_ORDER).toEqual(["jab", "hook", "uppercut", "block", "dodge"]);
+  it("covers the move list, including the full-bar heavy", () => {
+    expect(MOVE_ORDER).toEqual(["jab", "hook", "uppercut", "heavy", "block", "dodge"]);
     expect(swingAnim("jab")).toBe("jab");
     expect(swingAnim("hook")).toBe("hook");
     expect(swingAnim("uppercut")).toBe("upper");
+    expect(swingAnim("heavy")).toBe("hook");
     expect(canAfford("uppercut", balance.swings.uppercut.energy)).toBe(true);
     expect(canAfford("uppercut", balance.swings.uppercut.energy - 1)).toBe(false);
+    expect(balance.swings.uppercut.energy).toBeLessThan(balance.maps.ring.profile.maxEnergy);
+    expect(canHeavy(balance.maps.ring.profile.maxEnergy, balance.maps.ring.profile.maxEnergy)).toBe(true);
+    expect(canHeavy(balance.maps.ring.profile.maxEnergy - 1, balance.maps.ring.profile.maxEnergy)).toBe(false);
     expect(balance.anims.idle.frames).toBe(6);
     expect(balance.anims.walk.frames).toBe(9);
     expect(balance.anims.down.frames).toBe(7);
     expect(balance.maps.ring.waves).toEqual(["boxer", "knight"]);
     expect(balance.maps.forest.waves).toEqual(["hood", "spike", "tentacle"]);
+    expect(balance.maps.gate.waves).toEqual(["lantern", "chain", "warden"]);
   });
 });

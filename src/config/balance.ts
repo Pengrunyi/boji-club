@@ -1,7 +1,18 @@
-export type MapId = "ring" | "forest";
-export type EnemyId = "boxer" | "hood" | "knight" | "spike" | "tentacle";
-export type SwingId = "jab" | "hook" | "uppercut";
+export type MapId = "ring" | "forest" | "gate";
+export type EnemyId = "boxer" | "hood" | "knight" | "spike" | "tentacle" | "lantern" | "chain" | "warden";
+export type SwingId = "jab" | "hook" | "uppercut" | "heavy";
 export type Facing = 1 | -1;
+export type TellColor = "gold" | "crimson" | "green" | "violet" | "teal" | "amber";
+export type BlockMode = "stop" | "chip" | "pierce";
+
+export const TELL_TINT: Record<TellColor, number> = {
+  gold: 0xe2b15a,
+  crimson: 0xd24b4b,
+  green: 0x7dce6a,
+  violet: 0xb48cff,
+  teal: 0x6fd0c8,
+  amber: 0xf0a45a,
+};
 
 export interface AnimDef {
   frames: number;
@@ -28,43 +39,509 @@ export interface SwingDef {
   selfStep: number;
 }
 
+export interface SkillDef {
+  id: string;
+  name: string;
+  windup: number;
+  active: number;
+  recover: number;
+  damage: number;
+  knockback: number;
+  stun: number;
+  lunge: number;
+  hitW: number;
+  hitH: number;
+  hitOx: number;
+  hitOy: number;
+  block: BlockMode;
+  chip: number;
+  poison: number;
+  poisonOnBlock: number;
+  tell: TellColor;
+  mashPunish: number;
+  punish: boolean;
+  weight: number;
+  engage: number;
+  dash: number;
+  projectile: boolean;
+  shotSpeed: number;
+  cooldown: number;
+  minHp?: number;
+  maxHp?: number;
+}
+
 export interface EnemyDef {
   id: EnemyId;
   name: string;
   title: string;
   hp: number;
   speed: number;
-  damage: number;
   range: number;
   depth: number;
+  bodyW: number;
+  bodyH: number;
+  guardChance: number;
+  guardMultiplier: number;
+  knockResist: number;
+  bob: number;
+  scale: number;
+  skills: SkillId[];
+}
+
+export interface FighterProfile {
+  maxHp: number;
+  maxEnergy: number;
+  energyRegen: number;
+  energyOnHit: number;
+  energyOnBlock: number;
+  startEnergy: number;
+  upperEnergy: number;
+  heavyScale: number;
+  dodgeCharges: number;
+  dodgeRefill: number;
+}
+
+function makeSkill(init: {
+  id: string;
+  name: string;
   windup: number;
   active: number;
   recover: number;
-  cooldown: number;
-  knockback: number;
-  stun: number;
-  lunge: number;
-  bodyW: number;
-  bodyH: number;
+  damage: number;
+  tell: TellColor;
+  block: BlockMode;
   hitW: number;
   hitH: number;
   hitOx: number;
   hitOy: number;
-  guardChance: number;
-  guardMultiplier: number;
-  knockResist: number;
-  poison: number;
-  bob: number;
-  scale: number;
+  weight?: number;
+  lunge?: number;
+  knockback?: number;
+  stun?: number;
+  chip?: number;
+  poison?: number;
+  poisonOnBlock?: number;
+  mashPunish?: number;
+  punish?: boolean;
+  engage?: number;
+  dash?: number;
+  projectile?: boolean;
+  shotSpeed?: number;
+  cooldown?: number;
+  minHp?: number;
+  maxHp?: number;
+}): SkillDef {
+  return {
+    weight: 1,
+    lunge: 42,
+    knockback: 150,
+    stun: 0.12,
+    chip: 0.45,
+    poison: 0,
+    poisonOnBlock: 0,
+    mashPunish: 1,
+    punish: false,
+    engage: 158,
+    dash: 0,
+    projectile: false,
+    shotSpeed: 0,
+    cooldown: 0.85,
+    ...init,
+  };
 }
+
+export const skills = {
+  straight: makeSkill({
+    id: "straight",
+    name: "直拳",
+    windup: 0.58,
+    active: 0.14,
+    recover: 0.5,
+    damage: 8,
+    tell: "crimson",
+    block: "stop",
+    hitW: 86,
+    hitH: 46,
+    hitOx: 118,
+    hitOy: -108,
+    weight: 2,
+    lunge: 34,
+    cooldown: 1.05,
+    engage: 150,
+  }),
+  wide: makeSkill({
+    id: "wide",
+    name: "摆拳",
+    windup: 0.74,
+    active: 0.16,
+    recover: 0.58,
+    damage: 10,
+    tell: "crimson",
+    block: "stop",
+    hitW: 120,
+    hitH: 52,
+    hitOx: 100,
+    hitOy: -100,
+    lunge: 28,
+    knockback: 180,
+    stun: 0.16,
+    cooldown: 1.15,
+  }),
+  bash: makeSkill({
+    id: "bash",
+    name: "盾击",
+    windup: 0.68,
+    active: 0.14,
+    recover: 0.78,
+    damage: 12,
+    tell: "gold",
+    block: "pierce",
+    hitW: 100,
+    hitH: 56,
+    hitOx: 124,
+    hitOy: -108,
+    lunge: 58,
+    knockback: 220,
+    stun: 0.2,
+    punish: true,
+    cooldown: 1.05,
+  }),
+  cleave: makeSkill({
+    id: "cleave",
+    name: "重劈",
+    windup: 0.82,
+    active: 0.16,
+    recover: 0.62,
+    damage: 11,
+    tell: "crimson",
+    block: "stop",
+    hitW: 96,
+    hitH: 70,
+    hitOx: 110,
+    hitOy: -130,
+    knockback: 160,
+    stun: 0.18,
+    weight: 2,
+    cooldown: 1.1,
+  }),
+  pounce: makeSkill({
+    id: "pounce",
+    name: "影扑",
+    windup: 0.28,
+    active: 0.1,
+    recover: 0.34,
+    damage: 11,
+    tell: "violet",
+    block: "chip",
+    chip: 0.55,
+    hitW: 96,
+    hitH: 44,
+    hitOx: 128,
+    hitOy: -96,
+    lunge: 92,
+    mashPunish: 1.45,
+    knockback: 150,
+    cooldown: 0.72,
+    engage: 210,
+  }),
+  rake: makeSkill({
+    id: "rake",
+    name: "爪掠",
+    windup: 0.5,
+    active: 0.12,
+    recover: 0.36,
+    damage: 8,
+    tell: "crimson",
+    block: "stop",
+    hitW: 100,
+    hitH: 40,
+    hitOx: 116,
+    hitOy: -78,
+    weight: 2,
+    cooldown: 0.8,
+  }),
+  spore: makeSkill({
+    id: "spore",
+    name: "毒扫",
+    windup: 0.52,
+    active: 0.14,
+    recover: 0.4,
+    damage: 8,
+    tell: "green",
+    block: "chip",
+    chip: 0.35,
+    poison: 5,
+    poisonOnBlock: 4,
+    mashPunish: 1.35,
+    hitW: 168,
+    hitH: 72,
+    hitOx: 132,
+    hitOy: -88,
+    weight: 2,
+    cooldown: 0.9,
+  }),
+  sting: makeSkill({
+    id: "sting",
+    name: "刺击",
+    windup: 0.64,
+    active: 0.12,
+    recover: 0.48,
+    damage: 10,
+    tell: "crimson",
+    block: "stop",
+    hitW: 80,
+    hitH: 46,
+    hitOx: 120,
+    hitOy: -110,
+    punish: true,
+    cooldown: 0.95,
+  }),
+  slam: makeSkill({
+    id: "slam",
+    name: "重压",
+    windup: 0.6,
+    active: 0.16,
+    recover: 0.72,
+    damage: 15,
+    tell: "crimson",
+    block: "stop",
+    hitW: 110,
+    hitH: 64,
+    hitOx: 120,
+    hitOy: -120,
+    knockback: 230,
+    stun: 0.22,
+    punish: true,
+    weight: 2,
+    cooldown: 0.95,
+  }),
+  sweep: makeSkill({
+    id: "sweep",
+    name: "横扫",
+    windup: 0.48,
+    active: 0.16,
+    recover: 0.42,
+    damage: 14,
+    tell: "gold",
+    block: "pierce",
+    hitW: 200,
+    hitH: 48,
+    hitOx: 40,
+    hitOy: -56,
+    mashPunish: 1.3,
+    knockback: 200,
+    lunge: 20,
+    cooldown: 1,
+  }),
+  toss: makeSkill({
+    id: "toss",
+    name: "抛灯",
+    windup: 0.62,
+    active: 0.12,
+    recover: 0.48,
+    damage: 12,
+    tell: "gold",
+    block: "chip",
+    chip: 0.4,
+    hitW: 40,
+    hitH: 40,
+    hitOx: 0,
+    hitOy: 0,
+    projectile: true,
+    shotSpeed: 340,
+    engage: 460,
+    lunge: 0,
+    weight: 2,
+    cooldown: 1.05,
+  }),
+  pole: makeSkill({
+    id: "pole",
+    name: "灯杆",
+    windup: 0.44,
+    active: 0.12,
+    recover: 0.4,
+    damage: 11,
+    tell: "crimson",
+    block: "stop",
+    hitW: 150,
+    hitH: 36,
+    hitOx: 130,
+    hitOy: -96,
+    lunge: 18,
+    cooldown: 0.85,
+    engage: 200,
+  }),
+  whip: makeSkill({
+    id: "whip",
+    name: "链鞭",
+    windup: 0.5,
+    active: 0.12,
+    recover: 0.46,
+    damage: 13,
+    tell: "crimson",
+    block: "stop",
+    hitW: 170,
+    hitH: 40,
+    hitOx: 150,
+    hitOy: -88,
+    knockback: 180,
+    weight: 2,
+    lunge: 16,
+    engage: 230,
+    cooldown: 0.9,
+  }),
+  quake: makeSkill({
+    id: "quake",
+    name: "踏裂",
+    windup: 0.72,
+    active: 0.18,
+    recover: 0.55,
+    damage: 16,
+    tell: "gold",
+    block: "pierce",
+    hitW: 230,
+    hitH: 52,
+    hitOx: 0,
+    hitOy: -48,
+    mashPunish: 1.5,
+    knockback: 210,
+    stun: 0.24,
+    punish: true,
+    lunge: 0,
+    cooldown: 1.15,
+  }),
+  hammer: makeSkill({
+    id: "hammer",
+    name: "阙锤",
+    windup: 0.52,
+    active: 0.14,
+    recover: 0.9,
+    damage: 15,
+    tell: "crimson",
+    block: "stop",
+    hitW: 100,
+    hitH: 78,
+    hitOx: 118,
+    hitOy: -140,
+    knockback: 200,
+    stun: 0.2,
+    punish: true,
+    weight: 3,
+    cooldown: 0.7,
+  }),
+  rings: makeSkill({
+    id: "rings",
+    name: "灯环",
+    windup: 0.58,
+    active: 0.2,
+    recover: 0.42,
+    damage: 14,
+    tell: "gold",
+    block: "pierce",
+    hitW: 280,
+    hitH: 90,
+    hitOx: 10,
+    hitOy: -110,
+    lunge: 0,
+    knockback: 160,
+    weight: 2,
+    maxHp: 0.92,
+    cooldown: 0.75,
+  }),
+  rush: makeSkill({
+    id: "rush",
+    name: "突闸",
+    windup: 0.42,
+    active: 0.18,
+    recover: 0.48,
+    damage: 16,
+    tell: "teal",
+    block: "chip",
+    chip: 0.7,
+    hitW: 120,
+    hitH: 56,
+    hitOx: 130,
+    hitOy: -100,
+    dash: 980,
+    lunge: 20,
+    mashPunish: 1.35,
+    knockback: 240,
+    weight: 3,
+    maxHp: 0.62,
+    engage: 220,
+    cooldown: 0.7,
+  }),
+  gateOpen: makeSkill({
+    id: "gateOpen",
+    name: "敞门",
+    windup: 0.98,
+    active: 0.16,
+    recover: 0.36,
+    damage: 18,
+    tell: "amber",
+    block: "pierce",
+    hitW: 130,
+    hitH: 70,
+    hitOx: 120,
+    hitOy: -110,
+    knockback: 260,
+    stun: 0.28,
+    punish: true,
+    weight: 3,
+    maxHp: 0.36,
+    lunge: 48,
+    cooldown: 0.85,
+  }),
+} satisfies Record<string, SkillDef>;
+
+export type SkillId = keyof typeof skills;
+
+const teach: FighterProfile = {
+  maxHp: 120,
+  maxEnergy: 100,
+  energyRegen: 11,
+  energyOnHit: 8,
+  energyOnBlock: 8,
+  startEnergy: 42,
+  upperEnergy: 34,
+  heavyScale: 1,
+  dodgeCharges: 2,
+  dodgeRefill: 2.2,
+};
+
+const mix: FighterProfile = {
+  maxHp: 138,
+  maxEnergy: 120,
+  energyRegen: 9,
+  energyOnHit: 10,
+  energyOnBlock: 10,
+  startEnergy: 48,
+  upperEnergy: 40,
+  heavyScale: 1.2,
+  dodgeCharges: 2,
+  dodgeRefill: 1.95,
+};
+
+const trial: FighterProfile = {
+  maxHp: 156,
+  maxEnergy: 140,
+  energyRegen: 8,
+  energyOnHit: 12,
+  energyOnBlock: 12,
+  startEnergy: 56,
+  upperEnergy: 46,
+  heavyScale: 1.38,
+  dodgeCharges: 3,
+  dodgeRefill: 1.7,
+};
 
 export const balance = {
   view: { width: 1280, height: 720 },
   player: {
-    maxHp: 120,
-    maxEnergy: 100,
-    energyRegen: 16,
-    energyOnHit: 6,
+    maxHp: teach.maxHp,
+    maxEnergy: teach.maxEnergy,
+    energyRegen: teach.energyRegen,
+    energyOnHit: teach.energyOnHit,
     moveSpeed: 260,
     scale: 2,
     bodyW: 108,
@@ -128,7 +605,7 @@ export const balance = {
       duration: 6 / 12,
       activeStart: 0.22,
       activeEnd: 0.4,
-      energy: 40,
+      energy: 34,
       knockback: 320,
       stun: 0.55,
       hitW: 68,
@@ -136,6 +613,24 @@ export const balance = {
       hitOx: 72,
       hitOy: -156,
       selfStep: 24,
+    },
+    heavy: {
+      label: "重击",
+      key: "U",
+      anim: "hook",
+      damage: 36,
+      cooldown: 1.15,
+      duration: 0.66,
+      activeStart: 0.28,
+      activeEnd: 0.46,
+      energy: 0,
+      knockback: 390,
+      stun: 0.85,
+      hitW: 108,
+      hitH: 70,
+      hitOx: 112,
+      hitOy: -108,
+      selfStep: 120,
     },
   } satisfies Record<SwingId, SwingDef>,
   anims: {
@@ -155,180 +650,190 @@ export const balance = {
       id: "boxer",
       name: "铁拳阿强",
       title: "馆内拳手",
-      hp: 100,
-      speed: 96,
-      damage: 9,
+      hp: 88,
+      speed: 82,
       range: 150,
       depth: 70,
-      windup: 0.32,
-      active: 0.12,
-      recover: 0.38,
-      cooldown: 0.85,
-      knockback: 160,
-      stun: 0.12,
-      lunge: 48,
       bodyW: 150,
       bodyH: 200,
-      hitW: 90,
-      hitH: 48,
-      hitOx: 120,
-      hitOy: -110,
       guardChance: 0,
       guardMultiplier: 1,
       knockResist: 1,
-      poison: 0,
       bob: 3,
-      scale: 0.64,
+      scale: 0.92,
+      skills: ["straight", "wide"],
     },
     hood: {
       id: "hood",
       name: "夜爪",
       title: "林中影",
-      hp: 78,
-      speed: 148,
-      damage: 8,
-      range: 145,
-      depth: 68,
-      windup: 0.2,
-      active: 0.1,
-      recover: 0.28,
-      cooldown: 0.7,
-      knockback: 120,
-      stun: 0.08,
-      lunge: 56,
+      hp: 84,
+      speed: 150,
+      range: 170,
+      depth: 72,
       bodyW: 140,
       bodyH: 190,
-      hitW: 88,
-      hitH: 44,
-      hitOx: 118,
-      hitOy: -100,
       guardChance: 0,
       guardMultiplier: 1,
       knockResist: 1.05,
-      poison: 0,
       bob: 4,
-      scale: 0.7,
+      scale: 0.9,
+      skills: ["pounce", "rake"],
     },
     knight: {
       id: "knight",
       name: "铁卫",
       title: "重甲",
-      hp: 170,
-      speed: 72,
-      damage: 14,
+      hp: 146,
+      speed: 70,
       range: 155,
       depth: 70,
-      windup: 0.42,
-      active: 0.14,
-      recover: 0.48,
-      cooldown: 1.15,
-      knockback: 210,
-      stun: 0.22,
-      lunge: 40,
       bodyW: 160,
       bodyH: 205,
-      hitW: 96,
-      hitH: 50,
-      hitOx: 124,
-      hitOy: -112,
       guardChance: 0.38,
       guardMultiplier: 0.35,
       knockResist: 0.5,
-      poison: 0,
       bob: 2,
-      scale: 0.66,
+      scale: 0.88,
+      skills: ["cleave", "bash"],
     },
     spike: {
       id: "spike",
       name: "毒棘",
       title: "林兽",
-      hp: 96,
-      speed: 118,
-      damage: 9,
-      range: 145,
-      depth: 68,
-      windup: 0.26,
-      active: 0.12,
-      recover: 0.32,
-      cooldown: 0.78,
-      knockback: 140,
-      stun: 0.1,
-      lunge: 50,
+      hp: 104,
+      speed: 112,
+      range: 155,
+      depth: 70,
       bodyW: 145,
       bodyH: 185,
-      hitW: 86,
-      hitH: 46,
-      hitOx: 116,
-      hitOy: -100,
       guardChance: 0,
       guardMultiplier: 1,
       knockResist: 0.9,
-      poison: 3,
       bob: 3.5,
-      scale: 0.76,
+      scale: 0.86,
+      skills: ["spore", "sting"],
     },
     tentacle: {
       id: "tentacle",
       name: "独目",
       title: "林深处",
-      hp: 220,
-      speed: 86,
-      damage: 16,
+      hp: 196,
+      speed: 84,
       range: 175,
       depth: 74,
-      windup: 0.48,
-      active: 0.16,
-      recover: 0.5,
-      cooldown: 1.05,
-      knockback: 240,
-      stun: 0.28,
-      lunge: 64,
       bodyW: 165,
       bodyH: 210,
-      hitW: 120,
-      hitH: 56,
-      hitOx: 140,
-      hitOy: -120,
       guardChance: 0,
       guardMultiplier: 1,
       knockResist: 0.42,
-      poison: 0,
       bob: 5,
-      scale: 0.6,
+      scale: 0.8,
+      skills: ["slam", "sweep"],
+    },
+    lantern: {
+      id: "lantern",
+      name: "灯使",
+      title: "门廊侍从",
+      hp: 124,
+      speed: 96,
+      range: 180,
+      depth: 72,
+      bodyW: 130,
+      bodyH: 200,
+      guardChance: 0,
+      guardMultiplier: 1,
+      knockResist: 0.85,
+      bob: 3,
+      scale: 0.62,
+      skills: ["toss", "pole"],
+    },
+    chain: {
+      id: "chain",
+      name: "裂枷",
+      title: "街石",
+      hp: 156,
+      speed: 74,
+      range: 190,
+      depth: 70,
+      bodyW: 170,
+      bodyH: 190,
+      guardChance: 0.12,
+      guardMultiplier: 0.7,
+      knockResist: 0.55,
+      bob: 2,
+      scale: 0.78,
+      skills: ["whip", "quake"],
+    },
+    warden: {
+      id: "warden",
+      name: "阙守",
+      title: "门槛试炼",
+      hp: 300,
+      speed: 68,
+      range: 170,
+      depth: 74,
+      bodyW: 160,
+      bodyH: 230,
+      guardChance: 0,
+      guardMultiplier: 1,
+      knockResist: 0.4,
+      bob: 2,
+      scale: 0.74,
+      skills: ["hammer", "rings", "rush", "gateOpen"],
     },
   } satisfies Record<EnemyId, EnemyDef>,
   maps: {
     ring: {
       id: "ring" as MapId,
       name: "拳击场",
-      blurb: "馆内擂台。先会一会铁拳阿强，打倒后再迎战铁卫。",
+      blurb: "馆内擂台。红光用格挡，金光用闪避。先会铁拳阿强，再迎战铁卫。",
       worldW: 2160,
       worldH: 1216,
       minX: 260,
       maxX: 1900,
       minY: 920,
       maxY: 1080,
-      playerX: 640,
+      playerX: 760,
       playerY: 990,
-      enemyX: 1480,
+      enemyX: 1280,
       enemyY: 990,
       waves: ["boxer", "knight"] as EnemyId[],
+      profile: teach,
     },
     forest: {
       id: "forest" as MapId,
       name: "怪兽森林",
-      blurb: "夜色林地。夜爪与毒棘守在路上，独目在林深处。",
+      blurb: "夜色林地。快攻要闪，慢攻可挡。绿光带毒，连打会被罚。",
       worldW: 2160,
       worldH: 1216,
       minX: 220,
       maxX: 1940,
       minY: 940,
       maxY: 1100,
-      playerX: 560,
+      playerX: 720,
       playerY: 1020,
-      enemyX: 1520,
+      enemyX: 1280,
       enemyY: 1000,
       waves: ["hood", "spike", "tentacle"] as EnemyId[],
+      profile: mix,
+    },
+    gate: {
+      id: "gate" as MapId,
+      name: "灯阙",
+      blurb: "裂开的石街通向巨门。灯使与裂枷守在门前，阙守等在门槛上。",
+      worldW: 2160,
+      worldH: 1216,
+      minX: 280,
+      maxX: 1880,
+      minY: 930,
+      maxY: 1080,
+      playerX: 740,
+      playerY: 1000,
+      enemyX: 1280,
+      enemyY: 990,
+      waves: ["lantern", "chain", "warden"] as EnemyId[],
+      profile: trial,
     },
   },
 };

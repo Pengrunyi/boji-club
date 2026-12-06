@@ -40,6 +40,18 @@ class Sfx {
     this.tone(320, 0.1, "triangle", 0.03);
   }
 
+  charge(): void {
+    this.tone(220, 0.08, "triangle", 0.03);
+    this.tone(440, 0.12, "sine", 0.025);
+  }
+
+  heavy(): void {
+    this.noise(0.12, 0.1);
+    this.tone(78, 0.2, "sawtooth", 0.05);
+    this.tone(156, 0.16, "square", 0.04);
+    this.tone(320, 0.1, "triangle", 0.03);
+  }
+
   hit(): void {
     this.noise(0.06, 0.08);
   }

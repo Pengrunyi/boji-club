@@ -2,6 +2,8 @@ import Phaser from "phaser";
 import { balance, type MapId } from "../config/balance";
 import { FONT, theme } from "../config/theme";
 import { sfx } from "../audio/sfx";
+import { nextMap } from "../storage/campaign";
+import { backdropKey } from "../world/Arena";
 
 export interface ResultData {
   mapId: MapId;
@@ -27,47 +29,68 @@ export class ResultScene extends Phaser.Scene {
     const pack = this.dataPack;
     const map = balance.maps[pack.mapId];
     const won = pack.outcome === "win";
-    this.add.image(0, 0, pack.mapId === "ring" ? "bg-ring" : "bg-forest").setOrigin(0, 0);
+    const nxt = won ? nextMap(pack.mapId) : null;
+    this.add.image(0, 0, backdropKey(pack.mapId)).setOrigin(0, 0);
     this.cameras.main.setScroll(300, 160);
     this.add.rectangle(640, 360, 1280, 720, 0x100c0a, 0.72).setScrollFactor(0);
 
-    const pose = this.add.sprite(640, 300, "boxer", won ? "win_4" : "down_6").setOrigin(0.5, 1).setScrollFactor(0);
-    if (!won) pose.setFlipX(false);
+    this.add.sprite(640, 250, "boxer", won ? "win_4" : "down_6").setOrigin(0.5, 1).setScrollFactor(0).setScale(2);
 
     this.add
-      .text(640, 340, won ? "胜利" : "落败", {
+      .text(640, 300, won ? "胜利" : "落败", {
         fontFamily: FONT,
-        fontSize: "68px",
+        fontSize: "64px",
         color: won ? theme.goldCss : theme.danger,
         fontStyle: "bold",
       })
       .setOrigin(0.5)
       .setScrollFactor(0);
     this.add
-      .text(640, 400, `${map.name}  ·  ${this.format(pack.time)}  ·  最高连击 ${pack.maxCombo}`, {
+      .text(640, 358, `${map.name}  ·  ${this.format(pack.time)}  ·  最高连击 ${pack.maxCombo}`, {
         fontFamily: FONT,
         fontSize: "22px",
         color: theme.paper,
       })
       .setOrigin(0.5)
       .setScrollFactor(0);
+    if (nxt) {
+      this.add
+        .text(640, 400, `${balance.maps[nxt].name} 已开启`, {
+          fontFamily: FONT,
+          fontSize: "20px",
+          color: theme.good,
+        })
+        .setOrigin(0.5)
+        .setScrollFactor(0);
+    }
 
-    this.button(500, 500, "再战", () => this.leave("fight"));
-    this.button(780, 500, "返回选图", () => this.leave("start"));
+    if (nxt) {
+      this.button(300, 500, "再战", () => this.leave("fight"));
+      this.button(640, 500, `进入${balance.maps[nxt].name}`, () => this.leave("next"));
+      this.button(980, 500, "返回选图", () => this.leave("start"));
+    } else {
+      this.button(500, 500, "再战", () => this.leave("fight"));
+      this.button(780, 500, "返回选图", () => this.leave("start"));
+    }
     if (won) sfx.win();
   }
 
-  private leave(target: "fight" | "start"): void {
+  private leave(target: "fight" | "start" | "next"): void {
     if (this.leaving) return;
     this.leaving = true;
     sfx.ui();
     if (target === "fight") this.scene.start("fight", { mapId: this.dataPack.mapId });
-    else this.scene.start("start");
+    else if (target === "next") {
+      const nxt = nextMap(this.dataPack.mapId);
+      if (nxt) this.scene.start("fight", { mapId: nxt });
+      else this.scene.start("start");
+    } else this.scene.start("start");
   }
 
   private button(x: number, y: number, label: string, onClick: () => void): void {
+    const width = Math.max(220, label.length * 28);
     const rect = this.add
-      .rectangle(x, y, 220, 64, theme.leather, 1)
+      .rectangle(x, y, width, 64, theme.leather, 1)
       .setStrokeStyle(3, theme.gold, 1)
       .setScrollFactor(0)
       .setInteractive({ useHandCursor: true });
