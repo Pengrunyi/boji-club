@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { balance, skills, TELL_TINT, type EnemyId, type Facing, type SkillDef, type SkillId } from "../config/balance";
+import { beginTell, endSwing, enterActive, type CombatBrief } from "../combat/offense";
 import { pickSkill, punishWindow } from "../combat/kit";
 import { attackRect, bodyRect, type Rect } from "../combat/rules";
 import { FONT } from "../config/theme";
@@ -14,6 +15,7 @@ let serial = 1;
 export class Enemy {
   readonly id: number;
   readonly kind: EnemyId;
+  readonly slot: number;
   readonly sprite: Phaser.GameObjects.Sprite;
   readonly shadow: Phaser.GameObjects.Image;
   readonly label: Phaser.GameObjects.Text;
@@ -28,29 +30,33 @@ export class Enemy {
   private vx = 0;
   private phase: Phase = "none";
   private phaseT = 0;
-  private cooldown = 0.55;
+  private cooldown: number;
   private didHit = false;
   private visualX = 0;
   private bobT = Math.random() * Math.PI * 2;
   private flashT = 0;
+  private held = 0;
   private skill: SkillDef | null = null;
   private intent: SkillDef | null = null;
   private lastSkill: string | null = null;
+  private brief: CombatBrief | null = null;
   private readonly def;
   private readonly bar: Phaser.GameObjects.Graphics;
   private readonly tellGfx: Phaser.GameObjects.Graphics;
   private readonly tellText: Phaser.GameObjects.Text;
   private readonly posed: boolean;
 
-  constructor(scene: Phaser.Scene, kind: EnemyId, x: number, y: number) {
+  constructor(scene: Phaser.Scene, kind: EnemyId, x: number, y: number, slot = 0) {
     this.scene = scene;
     this.id = serial;
     serial += 1;
     this.kind = kind;
+    this.slot = slot;
     this.def = balance.enemies[kind];
     this.hp = this.def.hp;
     this.x = x;
     this.y = y;
+    this.cooldown = 0.16 + slot * 0.42;
     this.shadow = scene.add.image(x, y, "shadow").setOrigin(0.5, 0.5).setScale(this.def.scale * 1.6);
     this.posed = POSED.has(kind);
     this.sprite = this.posed
@@ -127,7 +133,8 @@ export class Enemy {
     return true;
   }
 
-  update(dt: number, targetX: number, targetY: number, targetAlive: boolean): void {
+  update(dt: number, targetX: number, targetY: number, targetAlive: boolean, brief: CombatBrief): void {
+    this.brief = brief;
     if (!this.alive) return;
     this.bobT += dt * 5;
     if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt);
@@ -138,13 +145,14 @@ export class Enemy {
     this.trimBolts();
     if (this.stun > 0) {
       this.stun -= dt;
-      this.phase = "none";
-      this.skill = null;
-      this.visualX = 0;
-      this.sync();
-      return;
+      if (this.phase === "none") {
+        this.visualX = 0;
+        this.sync();
+        return;
+      }
     }
     if (!targetAlive) {
+      if (this.phase === "windup" || this.phase === "active") this.release();
       this.phase = "none";
       this.visualX = 0;
       this.sync();
@@ -155,48 +163,100 @@ export class Enemy {
       this.sync();
       return;
     }
-    if (!this.intent) {
-      const roster = this.def.skills.map((id: SkillId) => skills[id]);
-      this.intent = pickSkill(roster, this.hp / this.def.hp, this.lastSkill, Math.random());
+    if (brief.punish) this.cooldown = Math.min(this.cooldown, 0.05);
+    let intent = this.intent ?? this.chooseIntent(brief);
+    if (brief.punish && !intent.punish) {
+      const alt = this.chooseIntent(brief);
+      if (alt.punish) intent = alt;
     }
-    const dx = targetX - this.x;
-    const dy = targetY - this.y;
-    this.facing = dx >= 0 ? 1 : -1;
-    const engage = this.intent.engage;
-    if (Math.abs(dx) > engage || Math.abs(dy) > this.def.depth) {
-      const stepX = Math.sign(dx) * Math.min(Math.abs(dx), this.def.speed * dt);
-      const stepY = Math.sign(dy) * Math.min(Math.abs(dy), this.def.speed * 0.85 * dt);
-      this.x += stepX;
-      this.y += stepY;
+    this.intent = intent;
+    const goal = this.goal(targetX, targetY, brief);
+    const toX = targetX - this.x;
+    const toY = targetY - this.y;
+    this.facing = toX >= 0 ? 1 : -1;
+    const engage = intent.engage;
+    const depth = this.def.depth + (brief.role === "flank" ? 20 : 0);
+    const inRange = Math.abs(toX) <= engage && Math.abs(toY) <= depth;
+    if (!inRange || this.cooldown > 0) {
+      const far = Math.hypot(toX, toY) > engage * 1.2;
+      const pace = (far ? 1.24 : 1) * (brief.role === "pressure" ? 1.1 : 0.98);
+      const speed = this.def.speed * pace;
+      const dx = goal.x - this.x;
+      const dy = goal.y - this.y;
+      if (Math.abs(dx) > 6) this.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt);
+      if (Math.abs(dy) > 6) this.y += Math.sign(dy) * Math.min(Math.abs(dy), speed * 0.9 * dt);
+      this.avoidAllies(dt, brief);
       this.visualX = 0;
-    } else if (this.cooldown <= 0) {
-      this.begin(this.intent);
+    } else if (beginTell(brief.gate, this.id, brief.punish && brief.role !== "pressure")) {
       this.intent = null;
+      this.begin(intent);
+    } else {
+      this.avoidAllies(dt, brief);
     }
     this.sync();
   }
 
-  applyHit(damage: number, knockDir: Facing, knockback: number, stun: number, heavy: boolean): void {
+  applyHit(damage: number, knockDir: Facing, knockback: number, stun: number, heavy: boolean, solid = true): void {
     if (!this.alive) return;
     const interrupt = heavy && this.phase === "windup" && this.skill?.punish === true;
     this.hp -= damage;
     this.vx = knockDir * knockback * this.def.knockResist;
     this.stun = Math.max(this.stun, stun);
-    this.flashT = 0.07;
-    if (this.posed) this.sprite.setFrame(`${this.kind}_hurt`);
-    this.sprite.setTintFill(0xffffff);
-    if (interrupt) {
+    if (solid) {
+      this.flashT = 0.12;
+      if (this.posed) this.sprite.setFrame(`${this.kind}_hurt`);
+      this.sprite.setTintFill(0xffffff);
+    }
+    if (interrupt || stun > 0.15) {
+      if (this.phase === "windup" || this.phase === "active") this.release();
       this.phase = "none";
       this.skill = null;
-      this.intent = null;
       this.visualX = 0;
-      this.stun = Math.max(this.stun, 0.72);
-      this.cooldown = 0.48;
-    } else if (stun > 0.15) {
-      this.phase = "none";
-      this.skill = null;
+      if (interrupt) {
+        this.intent = null;
+        this.stun = Math.max(this.stun, 0.72);
+        this.cooldown = 0.48;
+      }
     }
     if (this.hp <= 0) this.die();
+  }
+
+  private chooseIntent(brief: CombatBrief): SkillDef {
+    const roster = this.def.skills.map((id: SkillId) => skills[id]);
+    if (brief.punish) {
+      const punishers = roster.filter((skill) => skill.punish);
+      if (punishers.length > 0) return pickSkill(punishers, this.hp / this.def.hp, this.lastSkill, Math.random());
+    }
+    return pickSkill(roster, this.hp / this.def.hp, this.lastSkill, Math.random());
+  }
+
+  private goal(targetX: number, targetY: number, brief: CombatBrief): { x: number; y: number } {
+    const engage = this.intent?.engage ?? 160;
+    const hold = Math.min(112, engage * 0.58);
+    if (brief.role === "pressure") {
+      const dir = Math.sign(this.x - targetX) || 1;
+      return { x: targetX + dir * hold, y: targetY + brief.side * 16 };
+    }
+    if (brief.punish) {
+      return { x: targetX + brief.side * 48, y: targetY + brief.side * 54 };
+    }
+    if (brief.role === "flank") {
+      return { x: targetX + brief.side * 120, y: targetY + brief.side * 58 };
+    }
+    const sideX = Math.sign(this.x - targetX) || brief.side;
+    return { x: targetX + sideX * Math.max(hold + 36, engage * 0.78), y: targetY + brief.side * 62 };
+  }
+
+  private avoidAllies(dt: number, brief: CombatBrief): void {
+    for (const ally of brief.allies) {
+      const ax = this.x - ally.x;
+      const ay = this.y - ally.y;
+      const dist = Math.hypot(ax, ay);
+      if (dist > 0 && dist < 150) {
+        this.x += (ax / dist) * 140 * dt;
+        this.y += (ay / dist) * 140 * dt;
+      }
+    }
   }
 
   private begin(skill: SkillDef): void {
@@ -206,9 +266,24 @@ export class Enemy {
     this.phaseT = skill.windup;
     this.didHit = false;
     this.visualX = 0;
+    this.held = 0;
+  }
+
+  private release(): void {
+    if (this.brief) endSwing(this.brief.gate, this.id);
+  }
+
+  private abortSwing(): void {
+    this.release();
+    this.phase = "none";
+    this.skill = null;
+    this.visualX = 0;
+    this.held = 0;
+    this.cooldown = 0.28;
   }
 
   private die(): void {
+    this.release();
     this.alive = false;
     this.hp = 0;
     this.phase = "none";
@@ -232,7 +307,7 @@ export class Enemy {
   }
 
   private stepAttack(dt: number): void {
-    if (!this.skill) {
+    if (!this.skill || !this.brief) {
       this.phase = "none";
       return;
     }
@@ -240,29 +315,36 @@ export class Enemy {
     if (this.phase === "windup") {
       const t = 1 - Math.max(this.phaseT, 0) / this.skill.windup;
       this.visualX = -this.facing * 12 * t;
-      if (this.phaseT <= 0) {
-        this.phase = "active";
-        this.phaseT = this.skill.active;
-        this.didHit = false;
-        if (this.skill.projectile) {
-          this.bolts.push(new Bolt(this.scene, this.x + this.facing * 36, this.y - 120, this.facing, this.skill));
-        }
+      if (this.phaseT > 0) return;
+      if (!enterActive(this.brief.gate, this.id, this.skill.active)) {
+        this.held += dt;
+        this.phaseT = 0;
+        if (this.held > 0.75) this.abortSwing();
+        return;
+      }
+      this.held = 0;
+      this.phase = "active";
+      this.phaseT = this.skill.active;
+      this.didHit = false;
+      if (this.skill.projectile) {
+        this.bolts.push(new Bolt(this.scene, this.x + this.facing * 36, this.y - 120, this.facing, this.skill));
       }
       return;
     }
     if (this.phase === "active") {
       this.visualX = this.facing * this.skill.lunge;
       if (this.skill.dash > 0) this.x += this.facing * this.skill.dash * dt;
-      if (this.phaseT <= 0) {
-        this.phase = "recover";
-        this.phaseT = this.skill.recover;
-      }
+      if (this.phaseT > 0) return;
+      this.release();
+      this.phase = "recover";
+      this.phaseT = this.skill.recover;
       return;
     }
     const t = Math.max(this.phaseT, 0) / Math.max(this.skill.recover, 0.01);
     this.visualX = this.facing * this.skill.lunge * t;
     if (this.phaseT <= 0) {
-      this.cooldown = this.skill.cooldown;
+      const pace = this.brief.role === "pressure" ? 0.58 : 0.82;
+      this.cooldown = this.skill.cooldown * pace;
       this.phase = "none";
       this.skill = null;
       this.visualX = 0;
@@ -331,12 +413,12 @@ export class Enemy {
     this.tellGfx.strokeCircle(this.x, markY, 10 + pulse * 4);
     this.tellGfx.fillStyle(color, 0.95);
     this.tellGfx.fillTriangle(this.x, markY - 14, this.x - 6, markY - 3, this.x + 6, markY - 3);
-    this.tellGfx.setDepth(this.y + 3);
+    this.tellGfx.setDepth(this.y + 8);
     const css = `#${color.toString(16).padStart(6, "0")}`;
     this.tellText.setVisible(true);
     this.tellText.setColor(css);
     this.tellText.setText(showPunish ? "破绽" : this.skill.name);
     this.tellText.setPosition(this.x, markY - 22);
-    this.tellText.setDepth(this.y + 3);
+    this.tellText.setDepth(this.y + 8);
   }
 }

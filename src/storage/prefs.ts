@@ -15,3 +15,21 @@ export function saveSoundEnabled(on: boolean): void {
     /* private mode or disabled storage */
   }
 }
+
+const GUST_HINT = "boji-club-gust-hint";
+
+export function loadGustHint(): boolean {
+  try {
+    return localStorage.getItem(GUST_HINT) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function saveGustHint(): void {
+  try {
+    localStorage.setItem(GUST_HINT, "1");
+  } catch {
+    /* private mode or disabled storage */
+  }
+}

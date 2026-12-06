@@ -113,22 +113,32 @@ describe("combo, dodge, and hitboxes", () => {
     expect(overlap(upper, body)).toBe(false);
   });
 
-  it("covers the move list, including the full-bar heavy", () => {
-    expect(MOVE_ORDER).toEqual(["jab", "hook", "uppercut", "heavy", "block", "dodge"]);
+  it("covers the move list, including the full-bar heavy and the gust", () => {
+    expect(MOVE_ORDER).toEqual(["jab", "hook", "uppercut", "heavy", "gust", "block", "dodge"]);
     expect(swingAnim("jab")).toBe("jab");
     expect(swingAnim("hook")).toBe("hook");
     expect(swingAnim("uppercut")).toBe("upper");
     expect(swingAnim("heavy")).toBe("hook");
+    expect(swingAnim("gust")).toBe("jab");
     expect(canAfford("uppercut", balance.swings.uppercut.energy)).toBe(true);
     expect(canAfford("uppercut", balance.swings.uppercut.energy - 1)).toBe(false);
     expect(balance.swings.uppercut.energy).toBeLessThan(balance.maps.ring.profile.maxEnergy);
+    expect(balance.swings.gust.energy).toBeGreaterThan(balance.maps.gate.profile.upperEnergy);
+    expect(balance.swings.gust.energy).toBeLessThan(balance.maps.ring.profile.maxEnergy);
+    expect(balance.swings.gust.cooldown).toBeGreaterThan(balance.swings.uppercut.cooldown);
+    expect(canAfford("gust", balance.swings.gust.energy)).toBe(true);
+    expect(canAfford("gust", balance.swings.gust.energy - 1)).toBe(false);
     expect(canHeavy(balance.maps.ring.profile.maxEnergy, balance.maps.ring.profile.maxEnergy)).toBe(true);
     expect(canHeavy(balance.maps.ring.profile.maxEnergy - 1, balance.maps.ring.profile.maxEnergy)).toBe(false);
     expect(balance.anims.idle.frames).toBe(6);
     expect(balance.anims.walk.frames).toBe(9);
     expect(balance.anims.down.frames).toBe(7);
-    expect(balance.maps.ring.waves).toEqual(["boxer", "knight"]);
-    expect(balance.maps.forest.waves).toEqual(["hood", "spike", "tentacle"]);
-    expect(balance.maps.gate.waves).toEqual(["lantern", "chain", "warden"]);
+    expect(balance.maps.ring.waves).toEqual([["boxer"], ["knight"], ["knight", "boxer"]]);
+    expect(balance.maps.forest.waves).toEqual([
+      ["hood", "spike"],
+      ["tentacle", "spike"],
+      ["tentacle", "hood", "spike"],
+    ]);
+    expect(balance.maps.gate.waves).toEqual([["chain", "lantern"], ["warden"]]);
   });
 });

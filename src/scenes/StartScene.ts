@@ -1,8 +1,19 @@
 import Phaser from "phaser";
-import { balance, type MapId } from "../config/balance";
+import { balance, type EnemyId, type MapId } from "../config/balance";
 import { FONT, theme } from "../config/theme";
 import { sfx } from "../audio/sfx";
 import { campaignDone, isCleared, isUnlocked, loadCampaign, type CampaignState } from "../storage/campaign";
+
+function roster(waves: EnemyId[][]): string {
+  const seen: string[] = [];
+  for (const wave of waves) {
+    for (const id of wave) {
+      const name = balance.enemies[id].name;
+      if (!seen.includes(name)) seen.push(name);
+    }
+  }
+  return seen.join("  ·  ");
+}
 
 const ORDER: MapId[] = ["ring", "forest", "gate"];
 const THUMB: Record<MapId, string> = {
@@ -61,7 +72,7 @@ export class StartScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setScrollFactor(0);
     this.add
-      .text(640, 668, "格挡 Shift     闪避 Space     暂停 Esc     选图 1 / 2 / 3", {
+      .text(640, 668, "劲风拳 L（打通拳击场）    格挡 Shift    闪避 Space    暂停 Esc", {
         fontFamily: FONT,
         fontSize: "16px",
         color: theme.goldCss,
@@ -114,7 +125,7 @@ export class StartScene extends Phaser.Scene {
     const map = balance.maps[id];
     const open = isUnlocked(this.save, id);
     const cleared = isCleared(this.save, id);
-    const names = map.waves.map((wave) => balance.enemies[wave].name).join("  ·  ");
+    const names = roster(map.waves);
     const y = 168;
     const bg = this.add.image(x, y + 78, THUMB[id]).setDisplaySize(360, 168).setScrollFactor(0);
     if (!open) bg.setAlpha(0.28);

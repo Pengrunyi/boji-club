@@ -1,10 +1,12 @@
 import Phaser from "phaser";
-import { balance, type BlockMode, type EnemyId, type MapId } from "../config/balance";
+import { balance, WARDEN_ADD_AT, WARDEN_ADD_ID, type BlockMode, type MapId, type SwingId } from "../config/balance";
 import { sfx } from "../audio/sfx";
 import { Enemy } from "../entities/Enemy";
 import { Player, type FrameInput } from "../entities/Player";
 import { FightInput, type KeySet } from "../input/FightInput";
 import { heavyDamage, mashDamage } from "../combat/kit";
+import { assignRoles, createGate, type OffenseGate } from "../combat/offense";
+import { gustUnlocked } from "../combat/skills";
 import { addComboHit, clamp, decayCombo, overlap, resolveStrike, separate } from "../combat/rules";
 import { Hud } from "../ui/Hud";
 import { Joystick } from "../ui/Joystick";
@@ -14,7 +16,9 @@ import { onPortrait } from "../ui/orientation";
 import { FONT, theme } from "../config/theme";
 import { addArena, tickAmbience, type Ambience } from "../world/Arena";
 import { isUnlocked, loadCampaign, recordClear } from "../storage/campaign";
+import { loadGustHint, saveGustHint } from "../storage/prefs";
 import { HeavyFx } from "../vfx/heavy";
+import { strikeSpark } from "../vfx/impact";
 
 interface FightData {
   mapId: MapId;
@@ -59,6 +63,10 @@ export class FightScene extends Phaser.Scene {
   private hitStop = 0;
   private heavyShown = false;
   private ready = false;
+  private frozen = false;
+  private summoned = false;
+  private punishUntil = 0;
+  private gate: OffenseGate = createGate();
 
   constructor() {
     super("fight");
@@ -84,11 +92,15 @@ export class FightScene extends Phaser.Scene {
     this.paused = false;
     this.hitStop = 0;
     this.heavyShown = false;
+    this.frozen = false;
+    this.summoned = false;
+    this.punishUntil = 0;
+    this.gate = createGate();
     this.enemies = [];
 
     this.ambience = addArena(this, this.mapId);
     this.fx = new HeavyFx(this);
-    this.player = new Player(this, map.playerX, map.playerY, map.profile);
+    this.player = new Player(this, map.playerX, map.playerY, map.profile, gustUnlocked(this.mapId));
     this.spawnWave();
 
     this.focus = this.add.zone(this.player.x, this.player.y - 180, 4, 4);
@@ -121,13 +133,14 @@ export class FightScene extends Phaser.Scene {
       hook: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.K),
       upper: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.I),
       heavy: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.U),
+      gust: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.L),
       block: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT),
       dodge: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
       pause: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ESC),
     };
     this.inputState = new FightInput(keys);
     this.joystick = new Joystick(this, 130, 560, 74);
-    this.skillBar = new SkillBar(this, this.inputState, map.profile.dodgeCharges);
+    this.skillBar = new SkillBar(this, this.inputState, map.profile.dodgeCharges, !gustUnlocked(this.mapId));
     this.hud = new Hud(
       this,
       () => {
@@ -139,7 +152,7 @@ export class FightScene extends Phaser.Scene {
     );
     this.buildPause();
     this.debugGraphics = this.add.graphics().setDepth(980);
-    this.banner(`第 1 回合  ${this.living()?.name ?? ""}`);
+    this.banner(`第 1 回合  ${this.names()}`);
     this.ready = true;
     this.unlisten = onPortrait((locked) => this.onOrient(locked));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -159,6 +172,7 @@ export class FightScene extends Phaser.Scene {
         hook: this.player.cooldownLeft("hook"),
         uppercut: this.player.cooldownLeft("uppercut"),
         heavy: this.player.cooldownLeft("heavy"),
+        gust: this.player.cooldownLeft("gust"),
       },
       this.player.energy,
       this.player.maxEnergy,
@@ -166,35 +180,56 @@ export class FightScene extends Phaser.Scene {
       this.player.dodgeCharges,
       time,
     );
-    if (this.hitStop > 0 && !this.paused && !this.ending) {
-      this.hitStop = Math.max(0, this.hitStop - dt);
-      this.refreshHud();
-      return;
-    }
     if (this.paused || this.ending) {
+      this.setHitFreeze(false);
       this.refreshHud();
       return;
     }
+    if (this.hitStop > 0) {
+      this.setHitFreeze(true);
+      this.hitStop = Math.max(0, this.hitStop - dt);
+      if (this.hitStop === 0) this.setHitFreeze(false);
+      this.refreshHud();
+      return;
+    }
+    this.setHitFreeze(false);
     this.elapsed += dt;
     this.comboElapsed += dt;
     const decayed = decayCombo(this.combo, this.comboElapsed, balance.combo.window);
     this.combo = decayed.combo;
     this.comboElapsed = decayed.elapsed;
 
-    const foe = this.living();
+    const foe = this.nearest();
     const input: FrameInput = frame;
     this.player.update(dt, input, foe ? foe.x : null);
     const deny = this.player.consumeDeny();
     if (deny) floatText(this, this.player.x, this.player.y, deny, theme.goldCss);
+    const pulse = this.player.consumePulse();
+    if (pulse.whiff || pulse.gust) this.punishUntil = this.elapsed + 0.72;
+    this.gate.now = this.elapsed;
+    const roles = assignRoles(
+      this.enemies.filter((enemy) => enemy.alive).map((enemy) => ({ id: enemy.id, slot: enemy.slot })),
+    );
+    const punish = this.elapsed < this.punishUntil;
     for (const enemy of this.enemies) {
-      enemy.update(dt, this.player.x, this.player.y, this.player.alive);
+      const allies = this.enemies
+        .filter((other) => other.alive && other !== enemy)
+        .map((other) => ({ x: other.x, y: other.y }));
+      enemy.update(dt, this.player.x, this.player.y, this.player.alive, {
+        role: roles.get(enemy.id) ?? "pressure",
+        punish,
+        side: enemy.slot % 2 === 0 ? 1 : -1,
+        allies,
+        gate: this.gate,
+      });
     }
     this.separateBodies();
     this.clampBodies();
     this.player.layout();
     for (const enemy of this.enemies) enemy.layout();
-    this.trackHeavy();
+    this.trackHeavy(dt);
     this.resolvePlayerHits();
+    this.resolveGusts();
     this.resolveEnemyHits();
     this.frameCamera();
     tickAmbience(this.ambience, time, dt, balance.maps[this.mapId].worldW);
@@ -203,56 +238,109 @@ export class FightScene extends Phaser.Scene {
     this.refreshHud();
   }
 
-  /** Keep both fighters in the open lane, left of the skill buttons. */
+  /** Keep the group in the open lane, left of the skill buttons. */
   private frameCamera(): void {
-    const foe = this.living();
-    const right = foe ? Math.max(this.player.x, foe.x) : this.player.x;
-    const left = foe ? Math.min(this.player.x, foe.x) : this.player.x;
-    const anchorRight = 860;
-    const anchorLeft = 250;
+    const pack = [this.player, ...this.enemies.filter((enemy) => enemy.alive)];
+    const right = Math.max(...pack.map((unit) => unit.x));
+    const left = Math.min(...pack.map((unit) => unit.x));
+    const anchorRight = 640;
+    const anchorLeft = 220;
     let focusX = right - (anchorRight - 640);
     const leftScreen = left - focusX + 640;
     if (leftScreen < anchorLeft) focusX = left - (anchorLeft - 640);
-    const midY = foe ? (this.player.y + foe.y) / 2 : this.player.y;
+    const midY = pack.reduce((sum, unit) => sum + unit.y, 0) / pack.length;
     this.focus.setPosition(focusX, midY - 170);
   }
 
   private spawnWave(): void {
     const map = balance.maps[this.mapId];
-    const kind: EnemyId = map.waves[this.wave];
-    const enemy = new Enemy(this, kind, map.enemyX, map.enemyY);
-    this.enemies.push(enemy);
+    const group = map.waves[this.wave];
+    this.gate = createGate();
+    this.punishUntil = 0;
+    const slots = this.waveSlots(group.length);
+    group.forEach((kind, index) => {
+      const spot = slots[index];
+      this.enemies.push(new Enemy(this, kind, spot.x, spot.y, index));
+    });
     if (this.mapId === "ring" && this.wave === 0) this.hint("红光用格挡，金光用闪避。气满了按 U 重击。");
-    if (this.mapId === "forest" && this.wave === 0) this.hint("紫光和金光要闪，绿光带毒。一直出拳会被罚。");
-    if (kind === "warden") this.hint("琥珀光是破绽。重击能打断敞门。");
+    if (this.mapId === "forest" && this.wave === 0) {
+      const first = !loadGustHint();
+      this.hint(first ? "劲风拳按 L。紫光要闪，绿光带毒。" : "紫光要闪，绿光带毒。");
+      if (first) saveGustHint();
+    }
+    if (group.includes("warden")) this.hint("琥珀光是破绽。重击能打断敞门。");
+  }
+
+  private waveSlots(count: number): Array<{ x: number; y: number }> {
+    const map = balance.maps[this.mapId];
+    const right = map.maxX - 120;
+    const specs = [
+      { x: map.enemyX, y: map.enemyY },
+      { x: map.enemyX + 150, y: map.enemyY + 62 },
+      { x: map.enemyX - 24, y: map.enemyY - 74 },
+    ];
+    return specs.slice(0, count).map((spot) => ({
+      x: clamp(spot.x, map.minX, right),
+      y: clamp(spot.y, map.minY, map.maxY),
+    }));
   }
 
   private living(): Enemy | undefined {
     return this.enemies.find((enemy) => enemy.alive);
   }
 
-  private trackHeavy(): void {
-    const charging = this.player.state === "heavy" && this.player.actionTime < balance.swings.heavy.activeStart;
-    this.fx.update(this.player.x, this.player.y, charging, 0.016);
+  private nearest(): Enemy | undefined {
+    let best: Enemy | undefined;
+    let bestD = Infinity;
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      const dist = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
+      if (dist < bestD) {
+        bestD = dist;
+        best = enemy;
+      }
+    }
+    return best;
+  }
+
+  private names(): string {
+    return this.enemies
+      .filter((enemy) => enemy.alive)
+      .map((enemy) => enemy.name)
+      .join(" · ");
+  }
+
+  private trackHeavy(dt: number): void {
+    const frame = this.player.frameName;
+    const charging = this.player.state === "heavy" && frame === "hook_0";
+    this.fx.update(this.player.x, this.player.y, charging, dt);
     if (this.player.state !== "heavy") {
       this.heavyShown = false;
       return;
     }
-    if (!this.heavyShown && this.player.actionTime >= balance.swings.heavy.activeStart) {
+    if (!this.heavyShown && this.player.state === "heavy" && (frame === "hook_1" || frame === "hook_2")) {
       this.heavyShown = true;
       this.fx.impact(this.player.x, this.player.y, this.player.facing, this.player.frameName);
     }
   }
 
   private separateBodies(): void {
-    const foe = this.living();
-    if (!foe) return;
-    const push = separate(this.player.body(), foe.body());
-    if (!push) return;
-    this.player.x += push.ax * 0.55;
-    this.player.y += push.ay * 0.55;
-    foe.x -= push.ax * 0.45;
-    foe.y -= push.ay * 0.45;
+    const units: Array<{ x: number; y: number; body: () => ReturnType<Player["body"]> }> = [
+      this.player,
+      ...this.enemies.filter((enemy) => enemy.alive),
+    ];
+    for (let pass = 0; pass < 2; pass += 1) {
+      for (let i = 0; i < units.length; i += 1) {
+        for (let j = i + 1; j < units.length; j += 1) {
+          const push = separate(units[i].body(), units[j].body());
+          if (!push) continue;
+          units[i].x += push.ax * 0.5;
+          units[i].y += push.ay * 0.5;
+          units[j].x -= push.ax * 0.5;
+          units[j].y -= push.ay * 0.5;
+        }
+      }
+    }
   }
 
   private clampBodies(): void {
@@ -271,6 +359,7 @@ export class FightScene extends Phaser.Scene {
     if (!swing) return;
     for (const enemy of this.enemies) {
       if (!enemy.alive || !overlap(swing.rect, enemy.body()) || !this.player.claimHit(enemy.id)) continue;
+      this.player.noteLanded();
       const spec = balance.swings[swing.skill];
       const def = balance.enemies[enemy.kind];
       const punish = swing.skill === "heavy" && enemy.punishOpen;
@@ -289,8 +378,11 @@ export class FightScene extends Phaser.Scene {
         guardMultiplier: def.guardMultiplier,
         blockMultiplier: 0,
       });
-      enemy.applyHit(result.damage, result.knockDir, result.knockback, result.stun, swing.skill === "heavy");
-      if (result.damage > 0) {
+      enemy.applyHit(result.damage, result.knockDir, result.knockback, result.stun, swing.skill === "heavy", result.kind === "hit");
+      if (result.kind === "guard") {
+        strikeSpark(this, enemy.x, enemy.y - 100, result.knockDir, "block");
+        floatText(this, enemy.x, enemy.y, `${result.damage} 格挡`, "#c8d4e8");
+      } else if (result.damage > 0) {
         this.player.rewardHit();
         const next = addComboHit(this.combo, this.comboElapsed, balance.combo.window);
         this.combo = next.combo;
@@ -299,21 +391,102 @@ export class FightScene extends Phaser.Scene {
         sfx.hit();
         if (swing.skill === "hook") sfx.hook();
         if (swing.skill === "jab") sfx.jab();
-        if (swing.skill === "uppercut") {
-          sfx.upper();
-          this.cameras.main.shake(120, 0.006);
-        }
-        if (swing.skill === "heavy") {
-          this.hitStop = 0.09;
-          this.cameras.main.shake(200, 0.012);
-          this.cameras.main.flash(80, 255, 228, 170, false);
-        }
+        if (swing.skill === "uppercut") sfx.upper();
+        this.connectStrike(swing.skill, enemy.x, enemy.y, result.knockDir);
+        const label = punish ? `${result.damage} 破绽` : `${result.damage}`;
+        const color = swing.skill === "heavy" || swing.skill === "uppercut" ? theme.goldCss : "#fff6ea";
+        floatText(this, enemy.x, enemy.y, label, color);
       }
-      const label = result.kind === "guard" ? `${result.damage} 格挡` : punish ? `${result.damage} 破绽` : `${result.damage}`;
-      const color = result.kind === "guard" ? "#c8d4e8" : swing.skill === "heavy" || swing.skill === "uppercut" ? theme.goldCss : "#fff6ea";
-      floatText(this, enemy.x, enemy.y, label, color);
       if (!enemy.alive) this.onEnemyDown();
     }
+    this.maybeSummon();
+  }
+
+  private resolveGusts(): void {
+    const spec = balance.swings.gust;
+    for (const gust of this.player.gusts) {
+      if (gust.resolved) continue;
+      const rect = gust.rect();
+      const hits = this.enemies.filter((enemy) => enemy.alive && overlap(rect, enemy.body()));
+      if (hits.length > 0) {
+        for (const enemy of hits) {
+          const result = resolveStrike({
+            damage: spec.damage,
+            knockback: spec.knockback,
+            stun: spec.stun,
+            attackerX: gust.rect().x,
+            targetX: enemy.x,
+            targetFacing: enemy.facing,
+            targetBlocking: false,
+            targetIFrame: false,
+            guardChance: balance.enemies[enemy.kind].guardChance,
+            guardRoll: Math.random(),
+            guardMultiplier: balance.enemies[enemy.kind].guardMultiplier,
+            blockMultiplier: 0,
+          });
+          enemy.applyHit(result.damage, result.knockDir, result.knockback, result.stun, false, result.kind === "hit");
+          if (result.kind === "guard") {
+            strikeSpark(this, enemy.x, enemy.y - 100, result.knockDir, "block");
+            floatText(this, enemy.x, enemy.y, `${result.damage} 格挡`, "#c8d4e8");
+          } else if (result.damage > 0) {
+            this.player.rewardHit();
+            const next = addComboHit(this.combo, this.comboElapsed, balance.combo.window);
+            this.combo = next.combo;
+            this.comboElapsed = next.elapsed;
+            this.maxCombo = Math.max(this.maxCombo, this.combo);
+            sfx.hit();
+            this.connectStrike("gust", enemy.x, enemy.y, result.knockDir);
+            floatText(this, enemy.x, enemy.y, `${result.damage}`, theme.goldCss);
+          }
+          if (!enemy.alive) this.onEnemyDown();
+        }
+        const first = hits[0];
+        gust.connect(first.x, first.y - 110);
+      } else if (!gust.alive) {
+        gust.fizzle();
+      }
+    }
+    this.maybeSummon();
+  }
+
+  private connectStrike(skill: SwingId, x: number, y: number, dir: number): void {
+    this.hitStop = Math.max(this.hitStop, this.punchStop(skill));
+    const heavy = skill === "heavy";
+    this.cameras.main.shake(heavy ? 100 : 60, heavy ? 0.0045 : 0.0018);
+    strikeSpark(this, x, y - 96, dir, "hit");
+  }
+
+  private punchStop(skill: SwingId): number {
+    if (skill === "jab") return 0.035;
+    if (skill === "hook") return 0.05;
+    if (skill === "uppercut") return 0.07;
+    if (skill === "heavy") return 0.1;
+    return 0.055;
+  }
+
+  private maybeSummon(): void {
+    if (this.summoned || this.mapId !== "gate" || this.ending) return;
+    const warden = this.enemies.find((enemy) => enemy.alive && enemy.kind === "warden");
+    if (!warden || warden.hp / warden.maxHp > WARDEN_ADD_AT) return;
+    this.summoned = true;
+    const map = balance.maps.gate;
+    const side = this.player.x < warden.x ? -1 : 1;
+    const x = clamp(this.player.x + side * 210, map.minX, map.maxX - 80);
+    const y = clamp(warden.y + 68, map.minY, map.maxY);
+    this.enemies.push(new Enemy(this, WARDEN_ADD_ID, x, y, 1));
+    this.hint("灯使赶到。");
+  }
+
+  private setHitFreeze(on: boolean): void {
+    if (on === this.frozen) return;
+    this.frozen = on;
+    if (on) {
+      this.player.sprite.anims.pause();
+      this.tweens.pauseAll();
+      return;
+    }
+    this.player.sprite.anims.resume();
+    if (!this.paused) this.tweens.resumeAll();
   }
 
   private resolveEnemyHits(): void {
@@ -376,14 +549,15 @@ export class FightScene extends Phaser.Scene {
     if (result.kind === "block" && result.damage <= 0) {
       sfx.block();
       this.player.rewardBlock();
+      strikeSpark(this, this.player.x, this.player.y - 90, 0, "block");
       floatText(this, this.player.x, this.player.y, "格挡", theme.goldCss);
-      this.cameras.main.shake(60, 0.002);
       if (hit.poisonOnBlock > 0) this.schedulePoison(hit.poisonOnBlock);
       return;
     }
     if (result.kind === "block" && result.damage > 0) {
       sfx.block();
       this.player.rewardBlock();
+      strikeSpark(this, this.player.x, this.player.y - 90, 0, "block");
       const outcome = this.player.takeChip(result.damage);
       floatText(this, this.player.x, this.player.y, `挡 ${result.damage}`, "#f0c8a0");
       if (hit.poisonOnBlock > 0) this.schedulePoison(hit.poisonOnBlock);
@@ -395,8 +569,9 @@ export class FightScene extends Phaser.Scene {
     this.combo = 0;
     this.comboElapsed = 0;
     sfx.hurt();
+    strikeSpark(this, this.player.x, this.player.y - 90, result.knockDir, "hit");
     floatText(this, this.player.x, this.player.y, `${result.damage}`, theme.danger);
-    this.cameras.main.shake(90, 0.004);
+    this.cameras.main.shake(70, 0.0024);
     if (hit.poison > 0) this.schedulePoison(hit.poison);
     if (outcome === "ko") this.beginDefeat();
   }
@@ -422,8 +597,7 @@ export class FightScene extends Phaser.Scene {
         if (this.ending) return;
         this.wave += 1;
         this.spawnWave();
-        const foe = this.living();
-        this.banner(`第 ${this.wave + 1} 回合  ${foe?.name ?? ""}`);
+        this.banner(`第 ${this.wave + 1} 回合  ${this.names()}`);
       });
       return;
     }
@@ -468,14 +642,14 @@ export class FightScene extends Phaser.Scene {
 
   private refreshHud(): void {
     const map = balance.maps[this.mapId];
-    const foe = this.living();
+    const names = this.names();
     this.hud.refresh({
       hp: this.player.hp,
       maxHp: this.player.maxHp,
       energy: this.player.energy,
       maxEnergy: this.player.maxEnergy,
       bout: map.name,
-      round: foe ? `第 ${this.wave + 1} 回合 · ${foe.name}` : this.ending === "win" ? "全胜" : "——",
+      round: names ? `第 ${this.wave + 1} 回合 · ${names}` : this.ending === "win" ? "全胜" : "——",
       combo: this.combo,
       time: this.elapsed,
       soundOn: sfx.enabled,
@@ -502,6 +676,14 @@ export class FightScene extends Phaser.Scene {
       enemyPhase: foe ? foe.phaseName : "",
       punish: foe ? foe.punishOpen : false,
       heavyReady: this.player.energy >= this.player.maxEnergy - 0.5,
+      gustLocked: !gustUnlocked(this.mapId),
+      gustCd: Math.round(this.player.cooldownLeft("gust") * 100) / 100,
+      facing: this.player.facing,
+      enemyCount: this.enemies.filter((enemy) => enemy.alive).length,
+      foes: this.enemies
+        .filter((enemy) => enemy.alive)
+        .map((enemy) => `${enemy.name}@${Math.round(enemy.x)},${Math.round(enemy.y)}:${Math.round(enemy.hp)}:${enemy.phaseName}:${enemy.skillName}`)
+        .join("|"),
       map: this.mapId,
       wave: this.wave,
     };
@@ -573,7 +755,7 @@ export class FightScene extends Phaser.Scene {
       .setDepth(2020)
       .setVisible(false);
     const help = this.add
-      .text(640, 268, "J 直拳   K 勾拳   I 上勾拳\nU 重击（气满）   Shift 格挡\nSpace 闪避   WASD / 方向键", {
+      .text(640, 268, "J 直拳   K 勾拳   I 上勾拳\nU 重击（气满）   L 劲风拳\nShift 格挡   Space 闪避\nWASD / 方向键", {
         fontFamily: FONT,
         fontSize: "20px",
         color: theme.paper,
@@ -661,6 +843,17 @@ export class FightScene extends Phaser.Scene {
       if (!enemy.alive) continue;
       const rect = enemy.body();
       this.debugGraphics.lineStyle(1, 0x88ccff, 1);
+      this.debugGraphics.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      const attack = enemy.attackRect();
+      if (attack) {
+        this.debugGraphics.lineStyle(1, 0xffcc66, 1);
+        this.debugGraphics.strokeRect(attack.x, attack.y, attack.w, attack.h);
+      }
+    }
+    for (const gust of this.player.gusts) {
+      if (!gust.alive) continue;
+      const rect = gust.rect();
+      this.debugGraphics.lineStyle(1, 0xffd27a, 1);
       this.debugGraphics.strokeRect(rect.x, rect.y, rect.w, rect.h);
     }
   }

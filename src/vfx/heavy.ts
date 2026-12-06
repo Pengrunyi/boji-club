@@ -36,67 +36,60 @@ export class HeavyFx {
   }
 
   impact(x: number, y: number, facing: Facing, frame: string): void {
-    const cam = this.scene.cameras.main;
-    const sx = x - cam.scrollX;
-    const sy = y - 96 - cam.scrollY;
-    const wave = this.scene.add.graphics().setScrollFactor(0).setDepth(1600);
-    wave.fillStyle(0xfff8e8, 0.95);
-    wave.fillEllipse(sx + facing * 36, sy, 54, 40);
-    wave.lineStyle(12, 0xe2b15a, 1);
-    wave.strokeEllipse(sx + facing * 88, sy, 150, 78);
-    wave.lineStyle(7, 0xfff3cc, 1);
-    wave.lineBetween(sx - facing * 10, sy, sx + facing * 250, sy);
-    wave.lineStyle(5, 0xc4453c, 0.95);
-    wave.lineBetween(sx + facing * 30, sy - 28, sx + facing * 220, sy - 40);
-    wave.lineBetween(sx + facing * 30, sy + 28, sx + facing * 220, sy + 40);
+    const sy = y - 100;
+    const wave = this.scene.add.graphics().setPosition(x + facing * 28, sy).setDepth(y);
+    wave.fillStyle(0xfff6df, 0.92);
+    wave.fillEllipse(0, 0, 32, 20);
+    wave.lineStyle(6, 0xe2b15a, 0.95);
+    wave.strokeEllipse(facing * 16, 0, 58, 32);
+    wave.lineStyle(3, 0xfff3cc, 0.85);
+    wave.lineBetween(-facing * 6, 0, facing * 72, 0);
+    wave.lineStyle(3, 0xc4453c, 0.75);
+    wave.lineBetween(facing * 6, -12, facing * 54, -16);
+    wave.lineBetween(facing * 6, 12, facing * 54, 16);
     this.scene.tweens.add({
       targets: wave,
-      x: facing * 80,
+      x: x + facing * 64,
       alpha: 0,
-      duration: 380,
+      duration: 260,
       onComplete: () => wave.destroy(),
     });
     const shock = this.scene.add
-      .image(x + facing * 90, y - 96, "vfx-shock")
-      .setDepth(y + 5)
+      .image(x + facing * 46, sy, "vfx-shock")
+      .setDepth(y)
       .setFlipX(facing < 0)
-      .setScale(2.1);
+      .setScale(1.05);
     this.scene.tweens.add({
       targets: shock,
-      x: x + facing * 210,
+      x: x + facing * 96,
       alpha: 0,
-      scaleX: 3.1,
-      scaleY: 2.2,
-      duration: 320,
+      scaleX: 1.4,
+      scaleY: 1.15,
+      duration: 240,
       onComplete: () => shock.destroy(),
     });
-    const flash = this.scene.add.image(x + facing * 100, y - 100, "vfx-flash").setDepth(y + 7).setScale(1.8);
+    const flash = this.scene.add.image(x + facing * 40, sy, "vfx-flash").setDepth(y + 1).setScale(0.9);
     this.scene.tweens.add({
       targets: flash,
       alpha: 0,
-      scale: 3.4,
-      duration: 240,
+      scale: 1.5,
+      duration: 180,
       onComplete: () => flash.destroy(),
     });
-    const wash = this.scene.add
-      .rectangle(640, 360, 1280, 720, 0xffe1a8, 0.16)
-      .setScrollFactor(0)
-      .setDepth(1400);
-    this.scene.tweens.add({ targets: wash, alpha: 0, duration: 140, onComplete: () => wash.destroy() });
-    for (let i = 1; i <= 3; i += 1) {
+    for (let i = 1; i <= 2; i += 1) {
       const ghost = this.scene.add
-        .sprite(x - facing * i * 22, y, "boxer", frame)
+        .sprite(x - facing * i * 16, y, "boxer", frame)
         .setOrigin(0.5, 1)
         .setScale(2)
         .setFlipX(facing < 0)
         .setTint(0xffd78a)
-        .setAlpha(0.55 - i * 0.12)
+        .setAlpha(0.4 - i * 0.12)
         .setDepth(y - i);
       this.scene.tweens.add({
         targets: ghost,
         alpha: 0,
-        x: x - facing * (28 + i * 30),
-        duration: 240 + i * 40,
+        x: x - facing * (18 + i * 16),
+        duration: 200 + i * 30,
         onComplete: () => ghost.destroy(),
       });
     }
