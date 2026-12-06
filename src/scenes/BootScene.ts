@@ -56,6 +56,14 @@ export class BootScene extends Phaser.Scene {
         repeat: anim.repeat,
       });
     }
+    if (!this.anims.exists("heavy-hook")) {
+      this.anims.create({
+        key: "heavy-hook",
+        frames: Array.from({ length: 6 }, (_, index) => ({ key: "boxer", frame: `hook_${index}` })),
+        frameRate: 12,
+        repeat: 0,
+      });
+    }
     for (const key of ["enemies", "enemy-lantern", "enemy-chain", "enemy-warden", "vfx-shock", "vfx-flash", "wutopia-word"]) {
       if (this.textures.exists(key)) this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
     }

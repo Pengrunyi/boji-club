@@ -52,6 +52,12 @@ class Sfx {
     this.tone(320, 0.1, "triangle", 0.03);
   }
 
+  gust(): void {
+    this.noise(0.08, 0.045);
+    this.tone(620, 0.07, "sine", 0.028);
+    this.tone(410, 0.11, "triangle", 0.022);
+  }
+
   hit(): void {
     this.noise(0.06, 0.08);
   }

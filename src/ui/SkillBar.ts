@@ -5,7 +5,7 @@ import { FONT, theme } from "../config/theme";
 import type { FightInput } from "../input/FightInput";
 
 interface Btn {
-  id: "jab" | "hook" | "upper" | "heavy" | "block" | "dodge";
+  id: "jab" | "hook" | "upper" | "heavy" | "gust" | "block" | "dodge";
   x: number;
   y: number;
   r: number;
@@ -19,27 +19,31 @@ export class SkillBar {
   private readonly buttons: Btn[] = [];
   private readonly pie: Phaser.GameObjects.Graphics;
   private readonly pips: Phaser.GameObjects.Arc[] = [];
+  private readonly lock: Phaser.GameObjects.Graphics | null = null;
   private showHints: boolean;
 
   constructor(
     scene: Phaser.Scene,
     private readonly input: FightInput,
     dodgeCharges: number,
+    private readonly gustLocked: boolean,
   ) {
     this.showHints = window.matchMedia("(pointer: fine)").matches;
     const specs: Array<Omit<Btn, "circle" | "label" | "hint">> = [
-      { id: "heavy", x: 1148, y: 478, r: 36 },
-      { id: "hook", x: 1064, y: 552, r: 34 },
-      { id: "upper", x: 1232, y: 530, r: 36 },
-      { id: "jab", x: 1148, y: 600, r: 46 },
-      { id: "block", x: 1064, y: 668, r: 34 },
-      { id: "dodge", x: 1232, y: 662, r: 36 },
+      { id: "gust", x: 988, y: 500, r: 36 },
+      { id: "heavy", x: 1144, y: 470, r: 34 },
+      { id: "hook", x: 1060, y: 556, r: 34 },
+      { id: "upper", x: 1224, y: 530, r: 34 },
+      { id: "jab", x: 1144, y: 604, r: 46 },
+      { id: "block", x: 1060, y: 670, r: 34 },
+      { id: "dodge", x: 1224, y: 662, r: 34 },
     ];
     const labels: Record<Btn["id"], { name: string; hint: string }> = {
       jab: { name: "直拳", hint: "J" },
       hook: { name: "勾拳", hint: "K" },
       upper: { name: "上勾拳", hint: "I" },
       heavy: { name: "重击", hint: "U" },
+      gust: { name: "劲风拳", hint: "L" },
       block: { name: "格挡", hint: "Shift" },
       dodge: { name: "闪避", hint: "Space" },
     };
@@ -54,7 +58,7 @@ export class SkillBar {
       const label = scene.add
         .text(spec.x, spec.y - (this.showHints ? 6 : 0), labels[spec.id].name, {
           fontFamily: FONT,
-          fontSize: primary ? "20px" : "15px",
+          fontSize: primary ? "20px" : spec.id === "gust" ? "14px" : "15px",
           color: theme.paper,
           fontStyle: "bold",
         })
@@ -75,8 +79,9 @@ export class SkillBar {
       this.bind(button);
       this.buttons.push(button);
     }
+    if (this.gustLocked) this.lock = this.drawLock(scene, 1010, 476);
     for (let i = 0; i < dodgeCharges; i += 1) {
-      this.pips.push(scene.add.circle(1208 + i * 14, 708, 4, theme.gold, 1).setScrollFactor(0).setDepth(1520));
+      this.pips.push(scene.add.circle(1188 + i * 14, 708, 4, theme.gold, 1).setScrollFactor(0).setDepth(1520));
     }
     this.pie = scene.add.graphics().setScrollFactor(0).setDepth(1510);
   }
@@ -96,7 +101,7 @@ export class SkillBar {
   }
 
   update(
-    cooldowns: { jab: number; hook: number; uppercut: number; heavy: number },
+    cooldowns: { jab: number; hook: number; uppercut: number; heavy: number; gust: number },
     energy: number,
     maxEnergy: number,
     upperEnergy: number,
@@ -130,8 +135,24 @@ export class SkillBar {
       const upperReady = energy >= upperEnergy;
       upper.circle.setFillStyle(upperReady ? theme.leatherDeep : 0x241610, upperReady ? 0.94 : 0.7);
     }
+    const gust = this.buttons.find((button) => button.id === "gust");
+    if (gust) {
+      if (this.gustLocked) {
+        gust.circle.setFillStyle(0x241610, 0.62);
+        gust.circle.setStrokeStyle(3, 0x6a5a48, 0.85);
+        gust.label.setColor("#8d7d6c");
+        gust.hint.setColor("#8d7d6c");
+      } else {
+        const gustReady = energy >= balance.swings.gust.energy;
+        gust.circle.setFillStyle(gustReady ? theme.leatherDeep : 0x241610, gustReady ? 0.94 : 0.7);
+        gust.label.setColor(theme.paper);
+        gust.hint.setColor(theme.goldCss);
+      }
+    }
+    if (this.lock) this.lock.setVisible(!this.gustLocked ? false : true);
     for (const button of this.buttons) {
-      if (button.id === "jab" || button.id === "hook" || button.id === "upper" || button.id === "heavy") {
+      if (button.id === "gust" && this.gustLocked) continue;
+      if (button.id === "jab" || button.id === "hook" || button.id === "upper" || button.id === "heavy" || button.id === "gust") {
         const id = button.id === "upper" ? "uppercut" : button.id;
         const max = balance.swings[id].cooldown;
         const left = cooldowns[id];
@@ -158,6 +179,17 @@ export class SkillBar {
     });
   }
 
+  private drawLock(scene: Phaser.Scene, x: number, y: number): Phaser.GameObjects.Graphics {
+    const lock = scene.add.graphics().setScrollFactor(0).setDepth(1530);
+    lock.lineStyle(2, 0xe0c48a, 0.95);
+    lock.beginPath();
+    lock.arc(x, y + 8, 5, Math.PI, 0, false);
+    lock.strokePath();
+    lock.fillStyle(0xe0c48a, 0.95);
+    lock.fillRoundedRect(x - 6, y + 12, 12, 8, 2);
+    return lock;
+  }
+
   private bind(button: Btn): void {
     const down = () => {
       if (button.id === "jab") {
@@ -171,6 +203,7 @@ export class SkillBar {
       if (button.id === "hook") this.input.hookQueued = true;
       if (button.id === "upper") this.input.upperQueued = true;
       if (button.id === "heavy") this.input.heavyQueued = true;
+      if (button.id === "gust") this.input.gustQueued = true;
       if (button.id === "dodge") this.input.dodgeQueued = true;
     };
     const up = () => {

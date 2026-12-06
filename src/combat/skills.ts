@@ -1,12 +1,17 @@
-import { balance, type SwingId } from "../config/balance";
+import { balance, type MapId, type SwingId } from "../config/balance";
 import { heavyReady } from "./kit";
 
 /** Move ids the player can trigger. Movement and reactions live beside these. */
-export const MOVE_ORDER = ["jab", "hook", "uppercut", "heavy", "block", "dodge"] as const;
+export const MOVE_ORDER = ["jab", "hook", "uppercut", "heavy", "gust", "block", "dodge"] as const;
 export type MoveId = (typeof MOVE_ORDER)[number];
 
 export function swingList(): SwingId[] {
-  return ["jab", "hook", "uppercut", "heavy"];
+  return ["jab", "hook", "uppercut", "heavy", "gust"];
+}
+
+/** 劲风拳 is on the forest and the gate. The ring keeps the button locked. */
+export function gustUnlocked(mapId: MapId): boolean {
+  return mapId === "forest" || mapId === "gate";
 }
 
 export function swingAnim(id: SwingId): string {

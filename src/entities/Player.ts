@@ -1,7 +1,9 @@
 import Phaser from "phaser";
 import { balance, type Facing, type FighterProfile, type SwingId } from "../config/balance";
+import { meleeRect } from "../combat/fist";
 import { heavyReady } from "../combat/kit";
-import { attackRect, bodyRect, spendDodge, tickDodge, type Rect } from "../combat/rules";
+import { bodyRect, spendDodge, tickDodge, type Rect } from "../combat/rules";
+import { Gust } from "./Gust";
 
 export type PlayerState =
   | "idle"
@@ -10,6 +12,7 @@ export type PlayerState =
   | "hook"
   | "uppercut"
   | "heavy"
+  | "gust"
   | "block"
   | "dodge"
   | "hurt"
@@ -23,6 +26,7 @@ export interface FrameInput {
   hook: boolean;
   upper: boolean;
   heavy: boolean;
+  gust: boolean;
   block: boolean;
   dodge: boolean;
 }
@@ -37,6 +41,8 @@ export class Player {
   readonly sprite: Phaser.GameObjects.Sprite;
   readonly shadow: Phaser.GameObjects.Image;
   readonly profile: FighterProfile;
+  readonly gustUnlocked: boolean;
+  readonly gusts: Gust[] = [];
   x: number;
   y: number;
   facing: Facing = 1;
@@ -46,22 +52,29 @@ export class Player {
   iframeT = 0;
   dodgeCharges: number;
   activeSwing: ActiveSwing | null = null;
+  private readonly scene: Phaser.Scene;
   private vx = 0;
   private actionT = 0;
   private swingSerial = 1;
   private readonly hitThisSwing = new Set<number>();
-  private cooldowns: Record<SwingId, number> = { jab: 0, hook: 0, uppercut: 0, heavy: 0 };
+  private cooldowns: Record<SwingId, number> = { jab: 0, hook: 0, uppercut: 0, heavy: 0, gust: 0 };
   private dodgeRefill: number[] = [];
   private dashX = 1;
   private dashY = 0;
-  private buffer: "hook" | "upper" | "heavy" | null = null;
+  private buffer: "hook" | "upper" | "heavy" | "gust" | null = null;
   private bufferT = 0;
   private denyMessage: string | null = null;
   private readonly maxDodge: number;
   private readonly dodgeRefillTime: number;
+  private launched = false;
+  private pendingWhiff = false;
+  private whiffed = false;
+  private castGust = false;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, profile: FighterProfile) {
+  constructor(scene: Phaser.Scene, x: number, y: number, profile: FighterProfile, gustUnlocked = false) {
+    this.scene = scene;
     this.profile = profile;
+    this.gustUnlocked = gustUnlocked;
     this.x = x;
     this.y = y;
     this.hp = profile.maxHp;
@@ -88,7 +101,13 @@ export class Player {
   }
 
   get swinging(): boolean {
-    return this.state === "jab" || this.state === "hook" || this.state === "uppercut" || this.state === "heavy";
+    return (
+      this.state === "jab" ||
+      this.state === "hook" ||
+      this.state === "uppercut" ||
+      this.state === "heavy" ||
+      this.state === "gust"
+    );
   }
 
   get actionTime(): number {
@@ -96,7 +115,7 @@ export class Player {
   }
 
   get frameName(): string {
-    return this.sprite.frame.name;
+    return String(this.sprite.frame.name);
   }
 
   body(): Rect {
@@ -113,7 +132,25 @@ export class Player {
     return message;
   }
 
+  consumePulse(): { whiff: boolean; gust: boolean } {
+    const pulse = { whiff: this.whiffed, gust: this.castGust };
+    this.whiffed = false;
+    this.castGust = false;
+    return pulse;
+  }
+
+  /** A glove overlapped someone, so the swing was not a whiff. */
+  noteLanded(): void {
+    this.pendingWhiff = false;
+    this.whiffed = false;
+  }
+
   update(dt: number, input: FrameInput, nearestX: number | null): void {
+    if (this.pendingWhiff) {
+      this.whiffed = true;
+      this.pendingWhiff = false;
+    }
+    this.advanceGusts(dt);
     this.iframeT = Math.max(0, this.iframeT - dt);
     (Object.keys(this.cooldowns) as SwingId[]).forEach((id) => {
       this.cooldowns[id] = Math.max(0, this.cooldowns[id] - dt);
@@ -126,19 +163,7 @@ export class Player {
     this.dodgeRefill = pool.refill;
     this.x += this.vx * dt;
     this.vx += (0 - this.vx) * Math.min(1, dt * 8);
-    if (input.heavy) {
-      if (!heavyReady(this.energy, this.maxEnergy)) this.denyMessage = "气不足";
-      else {
-        this.buffer = "heavy";
-        this.bufferT = 0.32;
-      }
-    } else if (input.hook) {
-      this.buffer = "hook";
-      this.bufferT = 0.28;
-    } else if (input.upper) {
-      this.buffer = "upper";
-      this.bufferT = 0.28;
-    }
+    this.readBuffer(input);
     const freezeBuffer =
       this.swinging || this.state === "hurt" || this.state === "knockdown" || this.state === "victory";
     if (!freezeBuffer) this.bufferT = Math.max(0, this.bufferT - dt);
@@ -187,6 +212,11 @@ export class Player {
     }
     if (input.heavy && heavyReady(this.energy, this.maxEnergy) && this.cooldowns.heavy <= 0) {
       this.startSwing("heavy");
+      this.syncSprite();
+      return;
+    }
+    if (this.gustReady(input.gust)) {
+      this.startSwing("gust");
       this.syncSprite();
       return;
     }
@@ -276,11 +306,54 @@ export class Player {
     this.sprite.play("win");
   }
 
+  private gustReady(pressed: boolean): boolean {
+    return pressed && this.gustUnlocked && this.cooldowns.gust <= 0 && this.energy >= balance.swings.gust.energy;
+  }
+
+  private readBuffer(input: FrameInput): void {
+    if (input.heavy) {
+      if (!heavyReady(this.energy, this.maxEnergy)) this.denyMessage = "气不足";
+      else {
+        this.buffer = "heavy";
+        this.bufferT = 0.32;
+      }
+      return;
+    }
+    if (input.gust) {
+      if (!this.gustUnlocked) this.denyMessage = "未解锁";
+      else if (this.cooldowns.gust > 0) {
+        /* the button pie shows the wait */
+      } else if (this.energy < balance.swings.gust.energy) this.denyMessage = "气不足";
+      else {
+        this.buffer = "gust";
+        this.bufferT = 0.32;
+      }
+      return;
+    }
+    if (input.hook) {
+      this.buffer = "hook";
+      this.bufferT = 0.28;
+      return;
+    }
+    if (input.upper) {
+      this.buffer = "upper";
+      this.bufferT = 0.28;
+    }
+  }
+
+  private advanceGusts(dt: number): void {
+    for (const gust of this.gusts) gust.advance(dt);
+    for (let i = this.gusts.length - 1; i >= 0; i -= 1) {
+      if (this.gusts[i].finished) this.gusts.splice(i, 1);
+    }
+  }
+
   private tryDodge(input: FrameInput): boolean {
     if (!input.dodge || this.dodgeCharges <= 0) return false;
     if (
       this.state === "uppercut" ||
       this.state === "heavy" ||
+      this.state === "gust" ||
       this.state === "hurt" ||
       this.state === "knockdown" ||
       this.state === "victory"
@@ -313,16 +386,16 @@ export class Player {
     const spec = balance.swings[id];
     this.actionT += dt;
     this.x += this.facing * spec.selfStep * dt;
-    if (this.actionT >= spec.activeStart && this.actionT <= spec.activeEnd) {
-      this.activeSwing = {
-        id: this.swingSerial,
-        skill: id,
-        rect: attackRect(this.x, this.y, this.facing, spec.hitW, spec.hitH, spec.hitOx, spec.hitOy),
-      };
-    } else {
+    if (id === "gust") {
       this.activeSwing = null;
+      if (!this.launched && this.actionT >= spec.activeStart) this.launchGust();
+    } else {
+      const rect = meleeRect(id, this.frameName, this.x, this.y, this.facing, balance.player.scale);
+      if (rect) this.activeSwing = { id: this.swingSerial, skill: id, rect };
+      else this.activeSwing = null;
     }
     if (this.actionT < spec.duration) return;
+    if (id !== "gust" && this.hitThisSwing.size === 0) this.pendingWhiff = true;
     if (id === "jab" && input.jab && this.cooldowns.jab <= 0) {
       this.startSwing("jab");
       return;
@@ -331,11 +404,25 @@ export class Player {
     this.activeSwing = null;
   }
 
+  private launchGust(): void {
+    this.launched = true;
+    this.castGust = true;
+    const origin = meleeRect("jab", "jab_2", this.x, this.y, this.facing, balance.player.scale);
+    const ox = origin ? origin.x + origin.w / 2 : this.x + this.facing * 100;
+    const oy = origin ? origin.y + origin.h / 2 : this.y - 116;
+    this.gusts.push(new Gust(this.scene, ox, oy, this.facing));
+  }
+
   private releaseBuffered(): boolean {
     if (!this.buffer) return false;
     if (this.buffer === "heavy" && this.cooldowns.heavy <= 0 && heavyReady(this.energy, this.maxEnergy)) {
       this.buffer = null;
       this.startSwing("heavy");
+      return true;
+    }
+    if (this.buffer === "gust" && this.gustReady(true)) {
+      this.buffer = null;
+      this.startSwing("gust");
       return true;
     }
     if (this.buffer === "hook" && this.cooldowns.hook <= 0) {
@@ -359,6 +446,9 @@ export class Player {
     } else if (id === "uppercut") {
       if (this.energy < this.profile.upperEnergy) return;
       this.energy -= this.profile.upperEnergy;
+    } else if (id === "gust") {
+      if (!this.gustUnlocked || this.energy < spec.energy) return;
+      this.energy -= spec.energy;
     } else {
       this.energy -= spec.energy;
     }
@@ -366,9 +456,11 @@ export class Player {
     this.actionT = 0;
     this.swingSerial += 1;
     this.hitThisSwing.clear();
+    this.launched = false;
     this.cooldowns[id] = spec.cooldown;
     this.activeSwing = null;
-    if (id === "heavy") this.sprite.play({ key: "hook", frameRate: 11 });
+    if (id === "heavy") this.sprite.play("heavy-hook");
+    else if (id === "gust") this.sprite.play({ key: "jab", startFrame: 0 });
     else this.sprite.play(spec.anim);
   }
 

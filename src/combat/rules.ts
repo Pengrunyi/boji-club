@@ -98,7 +98,7 @@ export function resolveStrike(input: StrikeInput): StrikeResult {
   if (facing && input.guardRoll < input.guardChance) {
     return {
       damage: Math.max(1, Math.floor(input.damage * input.guardMultiplier)),
-      knockback: input.knockback * 0.35,
+      knockback: input.knockback * 0.12,
       stun: input.stun * 0.25,
       kind: "guard",
       knockDir,
