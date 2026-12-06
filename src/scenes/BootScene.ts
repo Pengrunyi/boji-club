@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { balance } from "../config/balance";
+import { balance, HEAVY_HOOK_RATE } from "../config/balance";
 import { FONT, theme } from "../config/theme";
 
 export class BootScene extends Phaser.Scene {
@@ -60,11 +60,26 @@ export class BootScene extends Phaser.Scene {
       this.anims.create({
         key: "heavy-hook",
         frames: Array.from({ length: 6 }, (_, index) => ({ key: "boxer", frame: `hook_${index}` })),
-        frameRate: 12,
+        frameRate: HEAVY_HOOK_RATE,
         repeat: 0,
       });
     }
-    for (const key of ["enemies", "enemy-lantern", "enemy-chain", "enemy-warden", "vfx-shock", "vfx-flash", "wutopia-word"]) {
+    for (const key of [
+      "boxer",
+      "bg-ring",
+      "bg-forest",
+      "bg-gate",
+      "thumb-ring",
+      "thumb-forest",
+      "thumb-gate",
+      "enemies",
+      "enemy-lantern",
+      "enemy-chain",
+      "enemy-warden",
+      "vfx-shock",
+      "vfx-flash",
+      "wutopia-word",
+    ]) {
       if (this.textures.exists(key)) this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
     }
     this.scene.start("start");

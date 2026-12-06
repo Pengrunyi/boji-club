@@ -547,6 +547,14 @@ const trial: FighterProfile = {
   dodgeRefill: 1.62,
 };
 
+/** Owner's boxing sheets, a little faster than the previous pass (18 / 14 / 12 / 12 / 22 / 16). */
+const JAB_RATE = 21;
+const HOOK_RATE = 16;
+const UPPER_RATE = 14;
+export const HEAVY_HOOK_RATE = 14;
+const DODGE_RATE = 25;
+const BLOCK_RATE = 18;
+
 export const balance = {
   view: { width: 1280, height: 720 },
   player: {
@@ -578,9 +586,9 @@ export const balance = {
       anim: "jab",
       damage: 8,
       cooldown: 0.26,
-      duration: 6 / 18,
-      activeStart: 0.1,
-      activeEnd: 0.22,
+      duration: 6 / JAB_RATE,
+      activeStart: 1 / JAB_RATE,
+      activeEnd: 4 / JAB_RATE,
       energy: 0,
       knockback: 140,
       stun: 0.06,
@@ -588,7 +596,7 @@ export const balance = {
       hitH: 32,
       hitOx: 99,
       hitOy: -132,
-      selfStep: 96,
+      selfStep: 96 * (JAB_RATE / 18),
     },
     hook: {
       label: "勾拳",
@@ -596,9 +604,9 @@ export const balance = {
       anim: "hook",
       damage: 16,
       cooldown: 0.62,
-      duration: 6 / 14,
-      activeStart: 0.08,
-      activeEnd: 0.28,
+      duration: 6 / HOOK_RATE,
+      activeStart: 1 / HOOK_RATE,
+      activeEnd: 4 / HOOK_RATE,
       energy: 0,
       knockback: 230,
       stun: 0.34,
@@ -606,7 +614,7 @@ export const balance = {
       hitH: 56,
       hitOx: 122,
       hitOy: -136,
-      selfStep: 64,
+      selfStep: 64 * (HOOK_RATE / 14),
     },
     uppercut: {
       label: "上勾拳",
@@ -614,9 +622,9 @@ export const balance = {
       anim: "upper",
       damage: 30,
       cooldown: 0.82,
-      duration: 6 / 12,
-      activeStart: 0.08,
-      activeEnd: 0.3,
+      duration: 6 / UPPER_RATE,
+      activeStart: 1 / UPPER_RATE,
+      activeEnd: 4 / UPPER_RATE,
       energy: 34,
       knockback: 320,
       stun: 0.55,
@@ -624,7 +632,7 @@ export const balance = {
       hitH: 32,
       hitOx: 46,
       hitOy: -174,
-      selfStep: 78,
+      selfStep: 78 * (UPPER_RATE / 12),
     },
     heavy: {
       label: "重击",
@@ -632,9 +640,9 @@ export const balance = {
       anim: "hook",
       damage: 36,
       cooldown: 1.15,
-      duration: 0.58,
-      activeStart: 0.08,
-      activeEnd: 0.32,
+      duration: 0.58 * (12 / HEAVY_HOOK_RATE),
+      activeStart: 1 / HEAVY_HOOK_RATE,
+      activeEnd: 4 / HEAVY_HOOK_RATE,
       energy: 0,
       knockback: 360,
       stun: 0.85,
@@ -642,7 +650,7 @@ export const balance = {
       hitH: 40,
       hitOx: 124,
       hitOy: -124,
-      selfStep: 86,
+      selfStep: 86 * (HEAVY_HOOK_RATE / 12),
     },
     gust: {
       label: "劲风拳",
@@ -650,9 +658,9 @@ export const balance = {
       anim: "jab",
       damage: 18,
       cooldown: 1.45,
-      duration: 0.4,
-      activeStart: 0.11,
-      activeEnd: 0.12,
+      duration: 0.4 * (18 / JAB_RATE),
+      activeStart: 2.5 / JAB_RATE,
+      activeEnd: 2.5 / JAB_RATE + 0.01,
       energy: 62,
       knockback: 200,
       stun: 0.22,
@@ -660,17 +668,17 @@ export const balance = {
       hitH: 28,
       hitOx: 0,
       hitOy: 0,
-      selfStep: 16,
+      selfStep: 16 * (JAB_RATE / 18),
     },
   } satisfies Record<SwingId, SwingDef>,
   anims: {
     idle: { frames: 6, rate: 8, repeat: -1 },
     walk: { frames: 9, rate: 13, repeat: -1 },
-    jab: { frames: 6, rate: 18, repeat: 0 },
-    hook: { frames: 6, rate: 14, repeat: 0 },
-    upper: { frames: 6, rate: 12, repeat: 0 },
-    dodge: { frames: 6, rate: 22, repeat: 0 },
-    block: { frames: 6, rate: 16, repeat: 0 },
+    jab: { frames: 6, rate: JAB_RATE, repeat: 0 },
+    hook: { frames: 6, rate: HOOK_RATE, repeat: 0 },
+    upper: { frames: 6, rate: UPPER_RATE, repeat: 0 },
+    dodge: { frames: 6, rate: DODGE_RATE, repeat: 0 },
+    block: { frames: 6, rate: BLOCK_RATE, repeat: 0 },
     hurt: { frames: 5, rate: 12, repeat: 0 },
     down: { frames: 7, rate: 8, repeat: 0 },
     win: { frames: 5, rate: 8, repeat: 0 },

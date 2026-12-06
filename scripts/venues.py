@@ -1,10 +1,20 @@
-"""Original pixel-art arenas for 搏击俱乐部. Drawn to sit with the fighter sheets."""
+"""Pixel arenas for 搏击俱乐部.
+
+Painted at 1080×608 and nearest-doubled so the phone view stays crisp. The fight
+camera sits on about y 230–590, so ropes, the open floor, and each copy of the
+flyer live in that band. The top third is what the map thumbnail shows.
+
+The floor band is quieter and a step lighter than the edges. Detail, specular
+hits, and the flyer stay on the walls and the rim.
+"""
 
 from __future__ import annotations
 
 import random
 
 from PIL import Image, ImageDraw
+
+from flyer import paste_flyer, paste_flyer_corner
 
 
 def _out(img: Image.Image) -> Image.Image:
@@ -20,271 +30,396 @@ def _sag(draw: ImageDraw.ImageDraw, x0: int, x1: int, y: int, drop: int, color: 
     draw.line(pts, fill=color, width=width)
 
 
+def _rope(draw: ImageDraw.ImageDraw, x0: int, x1: int, y: int, drop: int, base: tuple, hi: tuple) -> None:
+    _sag(draw, x0, x1, y + 2, drop, (8, 8, 10, 200), 4)
+    _sag(draw, x0, x1, y, drop, base, 3)
+    steps = 16
+    for i in range(0, steps, 2):
+        t0 = i / steps
+        t1 = (i + 0.38) / steps
+
+        def pt(t: float, y0: int = y) -> tuple[float, float]:
+            return (x0 + (x1 - x0) * t, y0 - 1 + drop * (4 * t * (1 - t)))
+
+        draw.line([pt(t0), pt(t1)], fill=hi, width=1)
+
+
+def _lamp(draw: ImageDraw.ImageDraw, x: int, y: int) -> None:
+    draw.line([(x, y - 18), (x, y)], fill=(36, 32, 30, 255), width=2)
+    draw.polygon([(x, y), (x - 11, y + 9), (x + 11, y + 9)], fill=(42, 34, 28, 255))
+    draw.rectangle((x - 7, y + 7, x + 7, y + 11), fill=(58, 46, 34, 255))
+    draw.ellipse((x - 4, y + 4, x + 4, y + 12), fill=(186, 150, 96, 255))
+    draw.point((x, y + 7), fill=(236, 214, 176, 255))
+    draw.point((x - 1, y + 8), fill=(214, 186, 140, 255))
+
+
+def _iron_door(draw: ImageDraw.ImageDraw, x: int, y: int, w: int, h: int) -> None:
+    draw.rectangle((x - 4, y - 4, x + w + 4, y + h), fill=(18, 18, 20, 255))
+    draw.rectangle((x, y, x + w, y + h), fill=(28, 30, 34, 255))
+    draw.rectangle((x, y, x + w, y + 3), fill=(78, 80, 86, 255))
+    draw.rectangle((x, y, x + 2, y + h), fill=(96, 98, 104, 255))
+    draw.line([(x + 2, y + 3), (x + 2, y + h)], fill=(150, 152, 158, 255))
+    for ry in range(y + 10, y + h - 6, 16):
+        draw.point((x + 6, ry), fill=(176, 178, 184, 255))
+        draw.point((x + w - 6, ry), fill=(120, 122, 128, 255))
+    hy = y + h // 2
+    draw.rectangle((x + w - 14, hy, x + w - 8, hy + 18), fill=(132, 134, 140, 255))
+    draw.point((x + w - 12, hy + 2), fill=(228, 230, 234, 255))
+    draw.rectangle((x + 16, y + 18, x + w - 18, y + h - 10), outline=(48, 50, 56, 255))
+
+
+def _vignette(img: Image.Image, top: int = 28) -> Image.Image:
+    w, h = img.size
+    veil = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(veil)
+    d.rectangle((0, 0, 64, h), fill=(0, 0, 0, 80))
+    d.rectangle((w - 64, 0, w, h), fill=(0, 0, 0, 80))
+    d.rectangle((0, 0, w, top), fill=(0, 0, 0, 56))
+    return Image.alpha_composite(img, veil)
+
+
 def paint_ring() -> Image.Image:
+    """Closed gym. Gray canvas, a few tired lamps, ropes, and one flyer on the iron door."""
     rng = random.Random(11)
     w, h = 1080, 608
-    img = Image.new("RGBA", (w, h), (28, 16, 14, 255))
+    img = Image.new("RGBA", (w, h), (10, 9, 10, 255))
     d = ImageDraw.Draw(img)
 
-    # Ceiling and steel truss
-    d.rectangle((0, 0, w, 54), fill=(22, 14, 16, 255))
-    for x in range(0, w, 36):
-        d.line([(x, 8), (x + 18, 28), (x + 36, 8)], fill=(58, 48, 46, 255), width=2)
-        d.line([(x, 28), (x + 36, 28)], fill=(42, 34, 32, 255), width=1)
-    # Warm lamps and housings
-    lamps = list(range(54, w - 20, 84))
-    for x in lamps:
-        d.polygon([(x, 6), (x - 16, 30), (x + 16, 30)], fill=(72, 42, 24, 255))
-        d.rectangle((x - 10, 26, x + 10, 34), fill=(48, 32, 24, 255))
-        d.ellipse((x - 9, 18, x + 9, 36), fill=(255, 214, 150, 255))
-        d.ellipse((x - 4, 22, x + 4, 30), fill=(255, 244, 220, 255))
+    d.rectangle((0, 0, w, 36), fill=(8, 7, 8, 255))
+    for x in range(0, w, 42):
+        d.line([(x, 6), (x + 21, 22), (x + 42, 6)], fill=(32, 30, 32, 255))
+    for x in (150, 390, 690, 930):
+        _lamp(d, x, 14)
 
-    # Brick wall with mortar, wear, and a few missing chips
-    for y in range(48, 214, 10):
-        offset = 12 if ((y // 10) % 2) else 0
-        for x in range(-20, w, 26):
-            shade = 92 + ((x * 3 + y) % 28) - 10
-            brick = (shade, int(shade * 0.42) + 8, int(shade * 0.28) + 6, 255)
-            if rng.random() < 0.04:
-                brick = (shade - 18, 40, 32, 255)
-            d.rectangle((x + offset, y, x + offset + 24, y + 8), fill=brick)
-            d.line([(x + offset, y + 8), (x + offset + 24, y + 8)], fill=(48, 24, 22, 255))
-    # High windows
-    for x in (70, 250, 820, 980):
-        d.rectangle((x, 62, x + 70, 118), fill=(18, 22, 32, 255))
-        d.rectangle((x + 4, 66, x + 66, 114), fill=(48, 64, 88, 255))
-        d.line([(x + 35, 66), (x + 35, 114)], fill=(180, 150, 90, 255), width=2)
-        d.line([(x + 4, 90), (x + 66, 90)], fill=(180, 150, 90, 255), width=2)
-        d.rectangle((x + 8, 70, x + 30, 86), fill=(120, 150, 170, 90))
+    # Brick stays in the values, but the room is mostly unlit.
+    for y in range(36, 168, 8):
+        offset = 10 if ((y // 8) % 2) else 0
+        for x in range(-16, w, 22):
+            shade = 34 + ((x + y) % 14)
+            if abs(x - 390) < 70 or abs(x - 690) < 60:
+                shade += 16
+            brick = (shade, int(shade * 0.72), int(shade * 0.66), 255)
+            d.rectangle((x + offset, y, x + offset + 20, y + 7), fill=brick)
 
-    # Banners and original geometric posters (no lettering)
-    d.rectangle((360, 70, 720, 132), fill=(64, 16, 22, 255))
-    d.rectangle((368, 78, 712, 124), fill=(128, 32, 40, 255))
-    d.polygon([(540, 84), (562, 106), (540, 128), (518, 106)], fill=(214, 170, 92, 255))
-    d.polygon([(540, 92), (552, 106), (540, 120), (528, 106)], fill=(92, 18, 24, 255))
-    for x, base in ((120, (32, 52, 86)), (900, (86, 42, 28))):
-        d.rectangle((x, 78, x + 92, 168), fill=(20, 14, 16, 255))
-        d.rectangle((x + 6, 86, x + 86, 160), fill=base + (255,))
-        d.ellipse((x + 24, 100, x + 68, 144), outline=(230, 200, 130, 255), width=3)
-        d.polygon([(x + 46, 108), (x + 58, 128), (x + 46, 148), (x + 34, 128)], fill=(230, 196, 120, 255))
+    # Stands fall off into the dark. The door breaks the row on the right.
+    d.rectangle((0, 168, 540, 236), fill=(12, 11, 12, 255))
+    d.rectangle((700, 168, w, 236), fill=(12, 11, 12, 255))
+    for i, x in enumerate(range(8, 530, 12)):
+        if rng.random() < 0.18:
+            continue
+        tone = 22 + (i % 4) * 6
+        d.rectangle((x, 196, x + 9, 232), fill=(tone, tone - 2, tone - 1, 255))
+        d.rectangle((x + 1, 186, x + 8, 196), fill=(tone + 14, tone + 8, tone + 6, 255))
+    d.rectangle((0, 230, 540, 242), fill=(28, 24, 22, 255))
+    d.rectangle((700, 230, w, 242), fill=(28, 24, 22, 255))
+    for x in range(0, 540, 18):
+        d.line([(x, 230), (x, 242)], fill=(16, 14, 14, 255))
 
-    # Crowd, two tiers, in the dark under the wall
-    for tier, top in ((0, 168), (1, 196)):
-        for i, x in enumerate(range(4, w, 14)):
-            skin = rng.choice([(214, 166, 136), (168, 110, 82), (232, 196, 168), (120, 78, 58), (186, 140, 110)])
-            shirt = rng.choice(
-                [(36, 44, 78), (120, 36, 42), (28, 72, 58), (70, 48, 30), (150, 120, 60), (48, 48, 56), (90, 30, 40)]
-            )
-            hair = rng.choice([(20, 16, 16), (48, 32, 20), (90, 70, 40), (30, 30, 36)])
-            y = top + (i % 3)
-            d.rectangle((x, y + 10, x + 12, y + 28), fill=shirt + (255,))
-            d.ellipse((x, y, x + 12, y + 13), fill=skin + (255,))
-            d.rectangle((x + 1, y, x + 11, y + 4), fill=hair + (255,))
-            d.point((x + 3, y + 6), fill=(20, 12, 12, 255))
-            d.point((x + 8, y + 6), fill=(20, 12, 12, 255))
-            if i % 7 == 0:
-                d.rectangle((x + 2, y - 6, x + 5, y), fill=skin + (255,))
-    d.rectangle((0, 228, w, 242), fill=(62, 40, 28, 255))
-    for x in range(0, w, 18):
-        d.line([(x, 228), (x, 242)], fill=(40, 26, 18, 255))
+    # A tired lamp just close enough to catch the door frame, not the canvas.
+    _lamp(d, 280, 190)
+    _lamp(d, 430, 186)
+    _lamp(d, 760, 192)
 
-    # Ringside wood
-    d.rectangle((0, 242, w, 318), fill=(96, 60, 34, 255))
-    for y in range(246, 318, 5):
-        tone = 118 + (y % 11)
-        d.line([(0, y), (w, y)], fill=(tone, int(tone * 0.62), int(tone * 0.32), 255))
-    for x in range(40, w, 90):
-        d.ellipse((x, 268, x + 8, 276), fill=(70, 42, 24, 255))
+    d.rectangle((0, 300, w, 352), fill=(36, 28, 24, 255))
+    for y in range(304, 352, 4):
+        tone = 42 + (y % 8)
+        d.line([(0, y), (w, y)], fill=(tone, int(tone * 0.72), int(tone * 0.58), 255))
+    # Door sits in the band the fight camera keeps once the boxers close.
+    _iron_door(d, 548, 196, 96, 150)
+    paste_flyer(img, 566, 268, seed=2, shear=-0.04)
 
-    # Canvas
-    d.rectangle((70, 312, 1010, 572), fill=(214, 198, 168, 255))
-    for y in range(316, 572, 4):
-        col = (204, 186, 154, 255) if (y // 4) % 2 == 0 else (222, 208, 180, 255)
-        d.line([(74, y), (1006, y)], fill=col)
-    # scuffs and tape
-    rng2 = random.Random(21)
-    for _ in range(18):
-        x, y = rng2.randint(120, 960), rng2.randint(340, 540)
-        d.line([(x, y), (x + rng2.randint(10, 28), y + rng2.randint(-2, 2))], fill=(168, 140, 110, 255), width=1)
-    d.rectangle((78, 320, 130, 336), fill=(186, 170, 140, 255))
-    d.rectangle((950, 530, 1002, 548), fill=(186, 170, 140, 255))
-    # center mark
-    d.ellipse((430, 390, 650, 500), outline=(150, 36, 42, 255), width=4)
-    d.ellipse((470, 414, 610, 476), outline=(90, 28, 32, 180), width=2)
-    d.polygon([(540, 428), (562, 452), (540, 476), (518, 452)], fill=(168, 40, 46, 255))
-    # corner squares
-    d.rectangle((70, 312, 150, 360), fill=(36, 64, 122, 255))
-    d.rectangle((930, 312, 1010, 360), fill=(156, 32, 38, 255))
-    d.rectangle((70, 524, 150, 572), fill=(156, 32, 38, 255))
-    d.rectangle((930, 524, 1010, 572), fill=(36, 64, 122, 255))
-    d.rectangle((78, 320, 142, 352), fill=(214, 198, 168, 255))
-    d.rectangle((938, 528, 1002, 564), fill=(214, 198, 168, 255))
+    # Gray canvas. The lane the fighters use is a quieter, lighter weave.
+    d.rectangle((86, 348, 994, 568), fill=(92, 90, 86, 255))
+    for y in range(348, 568):
+        edge = (86, 88, 84, 255) if (y // 3) % 2 == 0 else (104, 102, 98, 255)
+        d.line([(90, y), (990, y)], fill=edge)
+    for y in range(400, 548):
+        mid = (124, 122, 116, 255) if (y // 3) % 2 == 0 else (136, 134, 128, 255)
+        d.line([(230, y), (860, y)], fill=mid)
+    for _ in range(10):
+        x, y = rng.randint(120, 250), rng.randint(370, 540)
+        d.line([(x, y), (x + rng.randint(12, 26), y + rng.randint(-1, 1))], fill=(78, 76, 72, 255))
+    for _ in range(6):
+        x, y = rng.randint(860, 960), rng.randint(380, 530)
+        d.line([(x, y), (x + rng.randint(8, 18), y)], fill=(78, 76, 72, 255))
+    d.ellipse((430, 430, 660, 520), outline=(108, 106, 100, 255))
 
-    # Ropes with sag, highlight, and shadow
-    rope_colors = (
-        ((120, 24, 30, 255), (210, 70, 70, 255)),
-        ((210, 206, 196, 255), (255, 250, 240, 255)),
-        ((28, 52, 110, 255), (70, 110, 180, 255)),
+    rope_sets = (
+        ((72, 34, 32, 255), (168, 148, 136, 255)),
+        ((118, 116, 112, 255), (214, 210, 202, 255)),
+        ((46, 52, 60, 255), (154, 160, 168, 255)),
     )
-    for i, (base, hi) in enumerate(rope_colors):
-        y = 300 + i * 14
-        _sag(d, 96, 984, y + 2, 10, (20, 10, 10, 180), 5)
-        _sag(d, 96, 984, y, 10, base, 4)
-        _sag(d, 96, 984, y - 1, 8, hi, 1)
+    for i, (base, hi) in enumerate(rope_sets):
+        _rope(d, 112, 968, 332 + i * 16, 12, base, hi)
 
-    # Posts and turnbuckles
-    for x in (78, 986):
-        d.rectangle((x, 286, x + 18, 586), fill=(36, 36, 42, 255))
-        d.rectangle((x + 4, 286, x + 12, 586), fill=(88, 90, 98, 255))
-        d.rectangle((x + 6, 286, x + 9, 586), fill=(150, 152, 160, 255))
-        for yy in (304, 332, 360):
-            d.ellipse((x - 4, yy, x + 22, yy + 12), fill=(196, 160, 78, 255))
-            d.ellipse((x + 2, yy + 3, x + 14, yy + 9), fill=(230, 200, 120, 255))
-        # corner pads
-        pad = (156, 32, 38, 255) if x < 200 else (36, 64, 122, 255)
-        d.rectangle((x - 8, 520, x + 26, 572), fill=pad)
+    for x, pad in ((96, (62, 40, 36, 255)), (966, (48, 42, 40, 255))):
+        d.rectangle((x, 300, x + 16, 574), fill=(32, 32, 36, 255))
+        d.rectangle((x + 3, 300, x + 8, 574), fill=(86, 88, 94, 255))
+        d.rectangle((x + 5, 300, x + 7, 574), fill=(156, 158, 164, 255))
+        d.rectangle((x - 8, 512, x + 26, 566), fill=pad)
+        d.rectangle((x - 6, 514, x + 8, 522), fill=(168, 156, 140, 255))
+        d.point((x - 4, 516), fill=(220, 214, 204, 255))
+        for yy in (338, 370, 402):
+            d.ellipse((x - 3, yy, x + 19, yy + 10), fill=(150, 138, 96, 255))
+            d.point((x + 2, yy + 3), fill=(220, 210, 170, 255))
 
-    # Stools, bucket, towel
-    d.rectangle((18, 400, 58, 456), fill=(120, 24, 30, 255))
-    d.rectangle((22, 392, 54, 406), fill=(150, 36, 40, 255))
-    d.ellipse((24, 448, 52, 462), fill=(40, 40, 44, 255))
-    d.rectangle((1024, 390, 1064, 448), fill=(120, 24, 30, 255))
-    d.rectangle((20, 470, 36, 508), fill=(70, 76, 84, 255))
-    d.ellipse((16, 462, 40, 478), fill=(110, 116, 124, 255))
-    d.polygon([(40, 500), (58, 492), (62, 508), (44, 516)], fill=(230, 230, 226, 255))
-    d.rectangle((1030, 470, 1052, 500), fill=(36, 70, 120, 255))
+    # Bucket and stool, left in the dark, one hard hit on the rim.
+    d.rectangle((28, 430, 62, 478), fill=(48, 22, 22, 255))
+    d.rectangle((32, 422, 58, 434), fill=(70, 32, 30, 255))
+    d.ellipse((30, 468, 60, 484), fill=(28, 28, 32, 255))
+    d.rectangle((18, 500, 34, 540), fill=(54, 58, 62, 255))
+    d.ellipse((14, 492, 38, 508), fill=(92, 96, 102, 255))
+    d.point((20, 496), fill=(210, 212, 216, 255))
 
-    # Spotlight pools
     light = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     ld = ImageDraw.Draw(light)
-    for x in lamps:
-        ld.polygon([(x, 34), (x - 70, 340), (x + 70, 340)], fill=(255, 196, 120, 18))
-    ld.ellipse((180, 360, 480, 520), fill=(255, 214, 160, 28))
-    ld.ellipse((600, 370, 920, 530), fill=(255, 214, 160, 26))
-    ld.ellipse((360, 400, 740, 540), fill=(255, 230, 190, 22))
+    for x, y in ((280, 198), (430, 194), (760, 200)):
+        ld.polygon([(x, y + 12), (x - 46, y + 120), (x + 46, y + 120)], fill=(186, 140, 80, 22))
+        ld.ellipse((x - 18, y + 8, x + 18, y + 28), fill=(210, 170, 110, 28))
     img = Image.alpha_composite(img, light)
-
-    # Foreground apron and haze
     d = ImageDraw.Draw(img)
-    d.rectangle((0, 572, w, h), fill=(32, 18, 14, 255))
-    for y in range(574, h, 4):
-        d.line([(0, y), (w, y)], fill=(48, 28, 20, 255))
-    haze = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    hd = ImageDraw.Draw(haze)
-    hd.rectangle((0, 250, w, 330), fill=(90, 50, 30, 28))
-    hd.rectangle((0, 0, w, 40), fill=(0, 0, 0, 40))
-    img = Image.alpha_composite(img, haze)
-    return _out(img)
+    d.rectangle((0, 568, w, h), fill=(16, 12, 12, 255))
+    return _out(_vignette(img, 24))
+
+
+def _trunk(draw: ImageDraw.ImageDraw, x: int, top: int, bottom: int, girth: int = 18) -> None:
+    draw.rectangle((x, top, x + girth, bottom), fill=(16, 12, 11, 255))
+    draw.rectangle((x + 4, top, x + 9, bottom), fill=(28, 20, 16, 255))
+    for k in range(0, bottom - top, 18):
+        draw.line([(x, top + k), (x + girth, top + k - 3)], fill=(10, 8, 8, 255))
+
+
+def _canopy(draw: ImageDraw.ImageDraw, x: int, y: int, rw: int, rh: int, tone: int) -> None:
+    fill = (tone, tone + 2, tone, 255)
+    draw.ellipse((x - rw, y - rh, x + rw, y + rh), fill=fill)
+    draw.ellipse((x - rw // 2, y - rh - 6, x + rw // 3, y + 4), fill=(tone + 6, tone + 7, tone + 4, 255))
 
 
 def paint_forest() -> Image.Image:
+    """Trees at the edge of the city. One cold headlight, a rusty fence, a torn flyer."""
     rng = random.Random(19)
     w, h = 1080, 608
-    img = Image.new("RGBA", (w, h), (6, 8, 16, 255))
+    img = Image.new("RGBA", (w, h), (5, 6, 8, 255))
     d = ImageDraw.Draw(img)
-    for y in range(230):
-        t = y / 230
-        col = (int(6 + 16 * t), int(8 + 10 * t), int(18 + 26 * t), 255)
+    for y in range(210):
+        t = y / 210
+        col = (int(5 + 8 * t), int(6 + 8 * t), int(8 + 12 * t), 255)
         d.line([(0, y), (w, y)], fill=col)
-    # Moon and glow
-    d.ellipse((760, 28, 860, 128), fill=(40, 46, 70, 255))
-    d.ellipse((748, 16, 872, 140), fill=(220, 210, 170, 40))
-    d.ellipse((768, 36, 852, 120), fill=(236, 228, 196, 255))
-    d.ellipse((792, 28, 868, 108), fill=(8, 10, 22, 255))
-    for _ in range(70):
-        d.point((rng.randint(0, w - 1), rng.randint(4, 160)), fill=(230, 230, 214, 255))
-    # Distant ridge and tree wall
-    d.polygon([(0, 210), (80, 150), (160, 188), (260, 130), (360, 180), (480, 120), (600, 176), (760, 128), (900, 170), (1080, 140), (1080, 230), (0, 230)], fill=(14, 18, 28, 255))
-    for x in range(-10, w + 20, 22):
-        th = 50 + (x * 5) % 40
-        d.polygon([(x, 228), (x + 14, 228 - th), (x + 28, 228)], fill=(12, 22, 20, 255))
 
-    # Mid trees: trunks, bark, layered canopies, vines
-    trunks = [40, 130, 240, 360, 520, 680, 820, 960]
+    # A low block of buildings, not a skyline. A few cold windows.
+    d.rectangle((0, 150, 210, 230), fill=(10, 12, 14, 255))
+    d.rectangle((36, 132, 98, 230), fill=(8, 10, 12, 255))
+    d.rectangle((120, 146, 188, 230), fill=(12, 13, 16, 255))
+    for wx, wy in ((52, 150), (70, 168), (138, 160), (160, 184), (48, 196)):
+        d.point((wx, wy), fill=(186, 196, 204, 255))
+        d.point((wx + 1, wy), fill=(120, 128, 136, 255))
+
+    d.polygon(
+        [(0, 228), (70, 176), (150, 210), (250, 160), (360, 204), (500, 150), (640, 198), (790, 158), (930, 190), (1080, 150), (1080, 250), (0, 250)],
+        fill=(8, 10, 10, 255),
+    )
+    for x in range(-8, w + 16, 26):
+        th = 36 + (x * 5) % 28
+        d.polygon([(x, 246), (x + 12, 246 - th), (x + 24, 246)], fill=(7, 12, 10, 255))
+
+    # Fence first, then trunks cross it so the mesh sits deeper in the trees.
+    for x in range(560, 980, 22):
+        d.line([(x, 214), (x, 318)], fill=(72, 44, 30, 255))
+        d.line([(x + 1, 214), (x + 1, 250)], fill=(120, 96, 78, 255))
+    for y, sag in ((230, 4), (252, 6), (276, 5), (300, 3)):
+        _sag(d, 548, 990, y, sag, (92, 52, 34, 255), 2)
+        _sag(d, 548, 990, y - 1, sag, (48, 30, 22, 255), 1)
+    for x in range(560, 980, 22):
+        d.line([(x, 226), (x + 22, 304)], fill=(64, 38, 26, 255))
+    d.point((640, 232), fill=(168, 150, 132, 255))
+    d.point((860, 248), fill=(176, 158, 140, 255))
+    d.point((760, 274), fill=(150, 132, 116, 255))
+
+    trunks = [36, 128, 230, 340, 470, 600, 760, 900, 1010]
     for i, x in enumerate(trunks):
-        d.rectangle((x, 150, x + 22, 360), fill=(48, 32, 26, 255))
-        d.rectangle((x + 6, 150, x + 12, 360), fill=(72, 48, 34, 255))
-        for k in range(6):
-            d.line([(x, 170 + k * 28), (x + 22, 164 + k * 28)], fill=(32, 22, 18, 255))
-        canopy = (18 + (i % 3) * 8, 48 + (i % 4) * 10, 28, 255)
-        canopy2 = (canopy[0] + 16, canopy[1] + 24, canopy[2] + 8, 255)
-        d.ellipse((x - 48, 70, x + 70, 190), fill=canopy)
-        d.ellipse((x - 20, 40, x + 48, 150), fill=canopy2)
-        d.ellipse((x - 8, 86, x + 28, 130), fill=(canopy2[0] + 20, canopy2[1] + 20, canopy2[2], 255))
-        # vines
-        d.line([(x + 10, 120), (x - 6, 200), (x + 4, 250)], fill=(24, 60, 32, 255), width=2)
-    # Smaller fillers
-    for x in range(20, w, 36):
-        d.polygon([(x, 250), (x + 10, 190), (x + 22, 250)], fill=(16, 40, 24, 255))
-        d.rectangle((x + 8, 230, x + 14, 280), fill=(36, 26, 22, 255))
+        _trunk(d, x, 150 + (i % 3) * 8, 360, 16 + (i % 3) * 4)
+        _canopy(d, x + 10, 128, 46, 36, 8 + (i % 3) * 3)
+    for x in range(16, w, 34):
+        if 640 < x < 760:
+            continue
+        d.polygon([(x, 268), (x + 8, 214), (x + 18, 268)], fill=(8, 14, 12, 255))
 
-    # Ground
-    d.rectangle((0, 300, w, h), fill=(18, 28, 18, 255))
+    d.rectangle((0, 300, w, h), fill=(12, 14, 13, 255))
     for y in range(300, h, 3):
-        tone = 28 + (y % 7)
-        d.line([(0, y), (w, y)], fill=(tone, tone + 6, 16, 255))
-    # clear fight path
-    d.polygon([(80, h), (220, 340), (860, 332), (1020, h)], fill=(62, 48, 32, 255))
-    for i in range(14):
-        y = 360 + i * 16
-        d.line([(200 + i * 4, y), (900 - i * 6, y)], fill=(78, 60, 40, 255))
-    # moss edges
-    for x in range(0, w, 8):
-        if 200 < x < 900 and rng.random() < 0.4:
-            continue
-        hh = 6 + (x * 3) % 14
-        d.polygon([(x, 340), (x + 3, 340 - hh), (x + 8, 340)], fill=(22, 70, 32, 255))
+        tone = 16 + (y % 6)
+        d.line([(0, y), (w, y)], fill=(tone, tone + 1, tone, 255))
+    # Open lane. Slightly lighter, almost no texture under the fighters.
+    d.polygon([(70, h), (200, 360), (880, 348), (1030, h)], fill=(42, 41, 40, 255))
+    for y in range(400, 560):
+        tone = 78 + (y % 5)
+        d.line([(240, y), (840, y)], fill=(tone, tone - 1, tone - 3, 255))
+    for y in range(430, 545, 5):
+        d.line([(280, y), (800, y)], fill=(96, 94, 90, 255))
+    # Between two trunks, in the fight camera, the same sheet with the corner torn off.
+    paste_flyer_corner(img, 648, 246, seed=5)
+    # A couple of rain streaks beside the paper, not across the type.
+    d.line([(732, 250), (726, 318)], fill=(170, 178, 184, 140))
+    d.line([(744, 258), (736, 330)], fill=(150, 158, 164, 100))
 
-    # Rocks, roots, ferns, mushrooms, log
-    for x, y, rw in ((120, 420, 28), (180, 500, 18), (940, 430, 34), (990, 510, 22)):
-        d.ellipse((x, y, x + rw, y + rw // 2), fill=(70, 68, 64, 255))
-        d.ellipse((x + 4, y + 2, x + rw - 6, y + rw // 3), fill=(110, 106, 96, 255))
-    d.polygon([(40, 480), (160, 500), (150, 512), (30, 496)], fill=(54, 36, 28, 255))
-    d.polygon([(900, 470), (1040, 500), (1030, 514), (890, 488)], fill=(54, 36, 28, 255))
-    d.rectangle((70, 520, 210, 548), fill=(62, 40, 28, 255))
-    d.ellipse((60, 512, 100, 540), fill=(48, 70, 36, 255))
-    d.ellipse((180, 508, 230, 544), fill=(36, 58, 30, 255))
-    for x, y, cap in (
-        (150, 390, (190, 64, 84, 255)),
-        (260, 360, (90, 200, 80, 255)),
-        (430, 348, (170, 90, 210, 255)),
-        (700, 352, (230, 180, 70, 255)),
-        (860, 380, (80, 190, 160, 255)),
-        (980, 400, (200, 80, 70, 255)),
-    ):
-        d.rectangle((x + 4, y, x + 8, y + 12), fill=(230, 220, 200, 255))
-        d.ellipse((x, y - 10, x + 16, y + 4), fill=cap)
-        d.point((x + 4, y - 4), fill=(255, 244, 220, 255))
-    for x in range(40, 1040, 28):
-        if 240 < x < 860:
-            continue
-        d.line([(x, 460), (x - 6, 436), (x + 2, 420)], fill=(20, 64, 30, 255), width=2)
-        d.line([(x, 460), (x + 8, 438)], fill=(28, 80, 36, 255), width=2)
+    # Wet ground behind the lane, where the headlight lives.
+    for x, y, ww in ((140, 390, 36), (260, 360, 28), (820, 370, 40), (940, 410, 26)):
+        d.ellipse((x, y, x + ww, y + 10), fill=(24, 28, 30, 255))
+    specks = [
+        (180, 378), (210, 390), (250, 366), (310, 384), (360, 358),
+        (470, 372), (540, 350), (690, 368), (780, 356), (860, 388),
+        (150, 410), (430, 348), (640, 342),
+    ]
+    for x, y in specks:
+        d.point((x, y), fill=(196, 204, 210, 255))
+        d.point((x + 1, y), fill=(150, 158, 166, 255))
 
-    # Dappled light and shafts
+    for x in (40, 120, 960, 1020):
+        d.ellipse((x, 470, x + 34, 492), fill=(18, 20, 20, 255))
+        d.ellipse((x + 6, 474, x + 22, 484), fill=(40, 40, 42, 255))
+        d.point((x + 10, 476), fill=(170, 174, 178, 255))
+
+    # Dark brush along both sides of the lane, leaving the middle open.
+    for x in range(150, 280, 18):
+        d.polygon([(x, 530), (x + 8, 450), (x + 22, 548)], fill=(8, 12, 10, 255))
+    for x in range(860, 1000, 18):
+        d.polygon([(x, 536), (x + 8, 460), (x + 22, 552)], fill=(8, 12, 10, 255))
     light = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     ld = ImageDraw.Draw(light)
-    ld.polygon([(790, 40), (640, 520), (860, 540)], fill=(180, 200, 160, 22))
-    ld.polygon([(820, 50), (760, 500), (980, 520)], fill=(200, 210, 170, 16))
-    for x, y in ((300, 430), (520, 400), (740, 450), (180, 470)):
-        ld.ellipse((x, y, x + 70, y + 28), fill=(190, 210, 140, 30))
+    ld.polygon([(-20, 292), (520, 330), (460, 390), (-20, 360)], fill=(196, 206, 214, 36))
+    ld.polygon([(-20, 310), (360, 334), (300, 368), (-20, 348)], fill=(232, 236, 240, 48))
+    ld.polygon([(-28, 322), (180, 332), (40, 352)], fill=(248, 250, 252, 70))
     img = Image.alpha_composite(img, light)
 
-    fog = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    fd = ImageDraw.Draw(fog)
-    fd.rectangle((0, 250, w, 300), fill=(90, 80, 120, 40))
-    fd.ellipse((-40, 300, 400, 420), fill=(70, 80, 90, 36))
-    fd.ellipse((700, 280, 1140, 400), fill=(60, 70, 90, 32))
-    img = Image.alpha_composite(img, fog)
+    mist = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    md = ImageDraw.Draw(mist)
+    md.rectangle((0, 250, w, 300), fill=(150, 158, 166, 28))
+    md.ellipse((-40, 280, 360, 340), fill=(170, 178, 186, 22))
+    md.ellipse((700, 270, 1120, 330), fill=(160, 168, 176, 18))
+    img = Image.alpha_composite(img, mist)
 
-    # Foreground frame, kept off the fight path
     d = ImageDraw.Draw(img)
-    for x in range(0, 160, 8):
-        hh = 20 + (x % 18)
-        d.line([(x, h), (x + 4, h - hh)], fill=(8, 24, 14, 255), width=3)
-    for x in range(940, w, 8):
-        hh = 18 + (x % 16)
-        d.line([(x, h), (x - 3, h - hh)], fill=(8, 24, 14, 255), width=3)
-    d.ellipse((-30, 520, 90, 640), fill=(10, 28, 16, 255))
-    d.ellipse((1000, 530, 1140, 660), fill=(10, 28, 16, 255))
-    return _out(img)
+    for x in range(0, 90, 7):
+        d.line([(x, h), (x + 3, h - 16 - (x % 12))], fill=(6, 10, 8, 255), width=3)
+    for x in range(990, w, 7):
+        d.line([(x, h), (x - 3, h - 14 - (x % 10))], fill=(6, 10, 8, 255), width=3)
+    return _out(_vignette(img, 16))
+
+
+def _duct(draw: ImageDraw.ImageDraw, x0: int, x1: int, y: int, girth: int) -> None:
+    draw.rectangle((x0, y, x1, y + girth), fill=(34, 36, 40, 255))
+    draw.rectangle((x0, y, x1, y + 3), fill=(92, 96, 102, 255))
+    draw.rectangle((x0, y + girth - 3, x1, y + girth), fill=(18, 18, 20, 255))
+    for x in range(x0 + 18, x1, 36):
+        draw.rectangle((x, y, x + 4, y + girth), fill=(22, 24, 28, 255))
+        draw.point((x + 1, y + 2), fill=(186, 190, 196, 255))
+
+
+def _speaker(draw: ImageDraw.ImageDraw, x: int, y: int) -> None:
+    draw.rectangle((x, y, x + 54, y + 44), fill=(12, 12, 14, 255))
+    draw.rectangle((x, y, x + 54, y + 3), fill=(48, 50, 54, 255))
+    draw.point((x + 4, y + 2), fill=(200, 204, 210, 255))
+    draw.ellipse((x + 10, y + 8, x + 44, y + 38), outline=(58, 60, 64, 255))
+    draw.ellipse((x + 18, y + 15, x + 36, y + 31), fill=(24, 24, 28, 255))
+    draw.ellipse((x + 24, y + 20, x + 30, y + 26), fill=(40, 40, 44, 255))
+
+
+def _silhouette(draw: ImageDraw.ImageDraw, x: int, y: int, tall: int) -> None:
+    draw.rectangle((x, y + 8, x + 10, y + tall), fill=(8, 8, 10, 255))
+    draw.ellipse((x, y, x + 10, y + 10), fill=(12, 12, 14, 255))
+    draw.rectangle((x - 4, y + 12, x, y + 22), fill=(10, 10, 12, 255))
+    draw.line([(x + 1, y + 1), (x + 6, y + 2)], fill=(28, 28, 32, 255))
+
+
+def paint_gate() -> Image.Image:
+    """Underground room. Ducts, a speaker wall, silver ropes, one cold light, a row of flyers."""
+    rng = random.Random(27)
+    w, h = 1080, 608
+    img = Image.new("RGBA", (w, h), (8, 8, 10, 255))
+    d = ImageDraw.Draw(img)
+
+    d.rectangle((0, 0, w, 78), fill=(7, 7, 8, 255))
+    _duct(d, 20, 1060, 16, 18)
+    _duct(d, 80, 1000, 42, 14)
+    for x in (180, 540, 860):
+        d.rectangle((x, 34, x + 8, 78), fill=(28, 30, 34, 255))
+        d.line([(x, 34), (x, 78)], fill=(120, 124, 130, 255))
+
+    d.rectangle((0, 78, w, 348), fill=(18, 18, 20, 255))
+    for y in range(86, 340, 10):
+        d.line([(0, y), (w, y)], fill=(24, 24, 26, 255))
+
+    # The old gate's opening, now a dark bay. Speakers and the flyer row flank it.
+    d.rectangle((468, 36, 640, 348), fill=(6, 6, 8, 255))
+    d.rectangle((456, 28, 652, 48), fill=(40, 42, 46, 255))
+    d.rectangle((460, 32, 648, 44), fill=(16, 16, 18, 255))
+    d.rectangle((468, 48, 484, 348), fill=(32, 34, 38, 255))
+    d.rectangle((624, 48, 640, 348), fill=(32, 34, 38, 255))
+    d.line([(470, 48), (470, 348)], fill=(150, 154, 160, 255))
+    for y in range(80, 330, 28):
+        d.point((476, y), fill=(190, 194, 200, 255))
+        d.point((632, y), fill=(140, 144, 150, 255))
+
+    for yy in (200, 248):
+        _speaker(d, 256, yy)
+    _speaker(d, 188, 260)
+    _speaker(d, 842, 236)
+    _speaker(d, 842, 282)
+    _speaker(d, 960, 250)
+
+    # Same sheet, photocopied across the wall that the fight camera actually shows.
+    for i, x in enumerate((322, 378, 656, 712, 768)):
+        paste_flyer(img, x, 276, seed=10 + i, fade=0.06 * (i % 3), shear=(-0.045 if i % 2 else 0.04))
+
+    # Worn concrete. Center lane is lighter and carries less stain.
+    d.rectangle((0, 356, w, h), fill=(40, 39, 38, 255))
+    for y in range(356, 575, 22):
+        for x in range(-8, w, 46):
+            shift = 23 if ((y // 22) % 2) else 0
+            shade = 48 + ((x + y) % 10)
+            if 240 < x < 860 and 390 < y < 545:
+                continue
+            tile = (shade, shade - 1, shade - 2, 255)
+            d.rectangle((x + shift, y, x + shift + 44, y + 20), fill=tile)
+            d.line([(x + shift, y + 20), (x + shift + 44, y + 20)], fill=(30, 29, 28, 255))
+    for y in range(392, 548):
+        tone = 102 + (y % 4)
+        d.line([(250, y), (830, y)], fill=(tone, tone - 1, tone - 3, 255))
+    for y in range(408, 536, 16):
+        d.line([(270, y), (810, y)], fill=(88, 86, 82, 255))
+    for _ in range(8):
+        x, y = rng.randint(80, 220), rng.randint(360, 540)
+        d.line([(x, y), (x + rng.randint(16, 36), y + rng.randint(-2, 2))], fill=(32, 31, 30, 255), width=2)
+    for _ in range(5):
+        x, y = rng.randint(860, 1000), rng.randint(370, 530)
+        d.line([(x, y), (x + rng.randint(12, 28), y)], fill=(32, 31, 30, 255))
+    for x, tall in ((24, 50), (68, 62), (108, 44), (214, 48), (868, 44), (968, 54), (1020, 42)):
+        _silhouette(d, x, 400, tall)
+
+    for i, (base, hi) in enumerate(
+        (
+            ((112, 116, 122, 255), (220, 224, 230, 255)),
+            ((96, 100, 106, 255), (196, 200, 206, 255)),
+            ((128, 132, 138, 255), (232, 234, 238, 255)),
+        )
+    ):
+        _rope(d, 150, 930, 352 + i * 16, 8, base, hi)
+
+    # One cold practical. The pool lifts the concrete; it does not white out the lane.
+    d.rectangle((524, 228, 556, 240), fill=(70, 74, 80, 255))
+    d.rectangle((530, 234, 550, 250), fill=(150, 156, 164, 255))
+    d.ellipse((534, 242, 546, 254), fill=(236, 240, 244, 255))
+    d.point((539, 246), fill=(255, 255, 255, 255))
+
+    light = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(light)
+    ld.polygon([(540, 250), (470, 400), (610, 400)], fill=(214, 220, 228, 18))
+    ld.polygon([(540, 252), (500, 370), (580, 370)], fill=(236, 240, 244, 16))
+    img = Image.alpha_composite(img, light)
+
+    d = ImageDraw.Draw(img)
+    # Extra hard hits on the ropes directly under the bulb.
+    for y in (350, 366, 382):
+        d.line([(500, y), (528, y)], fill=(240, 242, 246, 255))
+        d.point((560, y - 1), fill=(248, 248, 250, 255))
+    d.rectangle((0, 572, w, h), fill=(12, 12, 12, 255))
+    return _out(_vignette(img, 12))
